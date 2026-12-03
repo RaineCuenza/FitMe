@@ -122,17 +122,40 @@ For example, the phrase "summer pink dress" opens:
 
 On the free tier, Google may use submitted photos to improve its products. Avoid scanning faces or private details.
 
-## What to do next
+## Recommendations
 
-- [ ] Add `app/google-services.json` and confirm that login works
-- [ ] Confirm that Firebase is on the Spark plan
-- [ ] Run one real scan and record the result
-- [ ] Ask our professor: **"Do you need exact product links, or are Shopee searches for similar items okay?"**
-- [ ] Write and test a Shopee search phrase for each item
-- [ ] Add the Shopee button to the recommended look and clothing details screens
-- [ ] Show more than one recommended look, including dresses
-- [ ] Check the image sources and credits
-- [ ] Save a few successful scans and record a backup demo video
+The goal is a working demo **without paying for anything**. Work from top to bottom.
+
+### High priority: do these first
+
+- [ ] **Get login working.** Add `app/google-services.json`, then log in with a verified account.
+- [ ] **Stay on the free plan.** Confirm that Firebase is on Spark with no billing account linked.
+- [ ] **Test one real scan.** Record whether it works and how accurate it is.
+- [ ] **Ask our professor one question:** "Do you need exact product links, or are Shopee searches for similar items okay?"
+- [ ] **Add the Shopee button.** Write and test a search phrase for each item, then put the button on the recommended look and clothing details screens.
+
+### Medium priority: do these before the demo if possible
+
+- [ ] **Show more looks.** Let users see other suggestions, including dresses.
+- [ ] **Open item details when a recommended item is tapped.**
+- [ ] **Fix the image credits.** Confirm where each picture came from and whether we can use it.
+- [ ] **Prepare a demo backup.** Save a few successful scans and record a short video.
+
+### Low priority: do these only if there is time
+
+- [ ] **Add men's, women's and unisex labels** to improve recommendations and searches.
+- [ ] **Remove the unused screens** in `ui/screens`.
+
+### Optional: the app works without these
+
+- **Exact Shopee links:** Choose 10 to 15 real products by hand, starting with the most recommended items. Update the item names and pictures to match. *This becomes high priority if our professor requires exact products.*
+- **ML Kit scanner backup:** Use free, on-device image labels if Gemini is unreliable. It is less accurate, so users would confirm the color and clothing type.
+
+### What to avoid
+
+- **Paid services or a custom AI model.** We do not need them for this project.
+- **Scraping Shopee.** It breaks easily and may be blocked.
+- **Using seller photos without permission.** Use our own or openly licensed pictures.
 
 ## Where our other documents may mislead you
 

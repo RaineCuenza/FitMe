@@ -1,0 +1,36 @@
+{
+  "name": "fitme-visual-search-proxy",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24.12.0"
+  },
+  "scripts": {
+    "build": "tsc",
+    "start": "node --env-file-if-exists=.env dist/src/server.js",
+    "test": "npm run build && node --test dist/test/*.test.js",
+    "test:rules": "firebase emulators:exec --config ../firebase.json --project demo-fitme --only firestore 'node --test test/firestore-rules.test.mjs'"
+  },
+  "dependencies": {
+    "firebase-admin": "14.5.1",
+    "sharp": "0.35.5"
+  },
+  "devDependencies": {
+    "@types/node": "^24.10.0",
+    "typescript": "^5.9.3",
+    "@firebase/rules-unit-testing": "6.0.0",
+    "firebase": "13.4.0",
+    "firebase-tools": "15.37.0"
+  },
+  "overrides": {
+    "@grpc/grpc-js": "1.14.7",
+    "glob": "14.0.6",
+    "minimatch": "11.0.9",
+    "gaxios": {
+      "uuid": "11.1.1"
+    },
+    "re2": "1.27.2",
+    "@opentelemetry/core@<2.8.0": "2.8.0"
+  }
+}

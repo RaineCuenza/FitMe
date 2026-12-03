@@ -1,0 +1,39 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function owner(uid) { return request.auth != null && request.auth.uid == uid; }
+    function verifiedOwner(uid) { return owner(uid) && request.auth.token.email_verified == true; }
+    function profileValid() {
+      let p = request.resource.data;
+      return p.keys().hasOnly(['displayName', 'schemaVersion', 'createdAt', 'updatedAt', 'stylePreferences'])
+        && p.keys().hasAll(['displayName', 'schemaVersion', 'updatedAt'])
+        && p.displayName is string && p.displayName.size() > 0 && p.displayName.size() <= 80
+        && p.schemaVersion == 1 && p.updatedAt == request.time
+        && (!('stylePreferences' in p) || (p.stylePreferences is list && p.stylePreferences.size() > 0
+          && p.stylePreferences.size() <= 8 && p.stylePreferences.hasOnly(['Formal', 'Casual', 'Minimalist', 'Smart Casual', 'Streetwear', 'Bohemian', 'Sporty', 'Classic', 'Elegant', 'Chic', 'Vintage'])));
+    }
+    match /users/{uid} {
+      allow read: if owner(uid);
+      allow create: if owner(uid) && profileValid() && (!('createdAt' in request.resource.data) || request.resource.data.createdAt == request.time);
+      allow update: if owner(uid) && profileValid() && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['createdAt']);
+      allow delete: if false;
+      match /scans/{scanId} {
+        allow read, delete: if verifiedOwner(uid);
+        allow create, update: if verifiedOwner(uid)
+          && request.resource.data.keys().hasOnly(['schemaVersion', 'createdAt', 'model', 'analysisJson'])
+          && request.resource.data.schemaVersion == 1
+          && request.resource.data.createdAt == request.time
+          && request.resource.data.model is string && request.resource.data.model.size() <= 100
+          && request.resource.data.analysisJson is string && request.resource.data.analysisJson.size() <= 60000;
+      }
+      match /favorites/{favoriteId} {
+        allow read, delete: if verifiedOwner(uid);
+        allow create, update: if verifiedOwner(uid)
+          && request.resource.data.keys().hasOnly(['schemaVersion', 'savedAt', 'recordJson'])
+          && request.resource.data.schemaVersion == 1 && request.resource.data.savedAt == request.time
+          && request.resource.data.recordJson is string && request.resource.data.recordJson.size() <= 12000;
+      }
+    }
+    match /{document=**} { allow read, write: if false; }
+  }
+}

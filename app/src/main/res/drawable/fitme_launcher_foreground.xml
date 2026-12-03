@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The transparent square asset and equal insets preserve its proportions.
+     The complete symbol stays inside the central 66dp adaptive-icon safe area. -->
+<inset xmlns:android="http://schemas.android.com/apk/res/android"
+    android:inset="18%">
+    <bitmap
+        android:src="@drawable/fitme_launcher_symbol"
+        android:gravity="fill"
+        android:filter="true" />
+</inset>

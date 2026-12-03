@@ -10,6 +10,7 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.automirrored.outlined.ArrowForward
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
@@ -28,6 +29,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.fitme.app.data.local.ClothingItemEntity
 import com.fitme.app.domain.recommendation.OutfitRecommender
 import com.fitme.app.domain.recommendation.OutfitSuggestion
+import com.fitme.app.ui.components.FitMeLogo
 import com.fitme.app.ui.viewmodel.CatalogViewModel
 import com.fitme.app.ui.viewmodel.OutfitViewModel
 import com.fitme.app.ui.viewmodel.SettingsViewModel
@@ -37,24 +39,25 @@ import coil.compose.AsyncImage
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import kotlinx.coroutines.flow.map
 
 @Composable fun FitHome(
     settings: SettingsViewModel, weatherVM: WeatherViewModel, outfits: OutfitViewModel,
     onLocation: () -> Unit, onForecast: () -> Unit, onExplore: () -> Unit,
-    onBuilder: () -> Unit, onRecommendation: () -> Unit, onSaved: () -> Unit
+    onBuilder: () -> Unit, onRecommendation: () -> Unit, onSaved: () -> Unit, onScanner: () -> Unit, onCategory: (String) -> Unit
 ) {
     val prefs by settings.preferences.collectAsStateWithLifecycle()
     val weather by weatherVM.weather.collectAsStateWithLifecycle()
     val catalog by outfits.catalog.collectAsStateWithLifecycle()
     val situation = remember(weather) { (weather as? WeatherUiState.Ready)?.let { OutfitRecommender.describe(it.weather) } }
-    val suggestions = remember(catalog, situation, prefs.occasion, prefs.style) {
-        if(situation != null) OutfitRecommender.suggest(catalog, situation, prefs.occasion, prefs.style) else emptyList()
+    val suggestions = remember(catalog, situation, prefs.occasion, prefs.styles) {
+        if(situation != null) OutfitRecommender.suggest(catalog, situation, prefs.occasion, prefs.styles) else emptyList()
     }
     val suggestion = suggestions.firstOrNull()
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal=18.dp, vertical=19.dp),
         verticalArrangement=Arrangement.spacedBy(16.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment=Alignment.CenterVertically, horizontalArrangement=Arrangement.SpaceBetween) {
-            Column { FitLogo(compact=true); Spacer(Modifier.height(6.dp)); Text("A little more you, every day.", fontSize=13.sp, fontWeight=FontWeight.Medium) }
+            Column { FitMeLogo(); Spacer(Modifier.height(6.dp)); Text("A little more you, every day.", fontSize=13.sp, fontWeight=FontWeight.Medium) }
             Surface(onClick=onLocation, shape=CircleShape, color=MaterialTheme.colorScheme.surface,
                 border=BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
                 Row(Modifier.padding(horizontal=11.dp, vertical=9.dp), verticalAlignment=Alignment.CenterVertically) {
@@ -87,26 +90,29 @@ import java.util.Locale
                         Text("${daily.rainProbability.firstOrNull() ?: 0}% rain",fontSize=11.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
-                Icon(Icons.Outlined.ArrowForward,null,modifier=Modifier.size(18.dp))
+                Icon(Icons.AutoMirrored.Outlined.ArrowForward,null,modifier=Modifier.size(18.dp))
+            }
+        }
+        Surface(onClick = onScanner, shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.secondaryContainer) {
+            Row(Modifier.fillMaxWidth().padding(20.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Icon(Icons.Outlined.CameraAlt, null, Modifier.size(32.dp), tint = MaterialTheme.colorScheme.primary)
+                Column(Modifier.weight(1f)) {
+                    Text("AI Style Scanner", style = MaterialTheme.typography.titleLarge)
+                    Text("Scan a look. Find your next favorite.", style = MaterialTheme.typography.bodySmall)
+                }
+                Icon(Icons.AutoMirrored.Outlined.ArrowForward, null)
             }
         }
         FitSection("Today's edit", "Why this look?") { onRecommendation() }
         Box(Modifier.fillMaxWidth().height(358.dp).clip(RoundedCornerShape(23.dp)).background(MaterialTheme.colorScheme.secondaryContainer)) {
             if(suggestion!=null) {
                 FitLookComposition(suggestion.items,Modifier.fillMaxSize())
-                // Editorial photograph from the supplied Figma export. Offline artwork stays beneath it.
-                AsyncImage(
-                    model = "https://images.unsplash.com/photo-1648066380643-675d30c3cd17?auto=format&fit=crop&w=900&q=85",
-                    contentDescription = "Editorial outfit inspiration",
-                    modifier = Modifier.fillMaxSize(),
-                    contentScale = androidx.compose.ui.layout.ContentScale.Crop
-                )
                 Surface(Modifier.align(Alignment.TopStart).padding(14.dp),shape=CircleShape,color=MaterialTheme.colorScheme.surface) {
                     Text("Made for ${situation?.temperature?.toInt() ?: "–"}°C",Modifier.padding(horizontal=13.dp, vertical=8.dp),fontSize=11.sp)
                 }
                 Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(MaterialTheme.colorScheme.surface.copy(alpha=.96f),RoundedCornerShape(20.dp)).padding(16.dp),
                     verticalArrangement=Arrangement.spacedBy(7.dp)) {
-                    Text(prefs.style.uppercase(), fontSize=10.sp,letterSpacing=1.sp,color=MaterialTheme.colorScheme.primary)
+                    Text(prefs.styles.uppercase(), fontSize=10.sp,letterSpacing=1.sp,color=MaterialTheme.colorScheme.primary)
                     Text("Your weather-ready look",fontFamily=FontFamily.Serif,fontSize=25.sp)
                     Text(suggestion.items.joinToString(" · "){it.name},maxLines=1,overflow=TextOverflow.Ellipsis,fontSize=11.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)
                     FitPrimaryButton("View outfit",Modifier.fillMaxWidth()) { onRecommendation() }
@@ -133,7 +139,7 @@ import java.util.Locale
         FitSection("Explore your way")
         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween) {
             listOf("Tops","Layers","Shoes","More").forEachIndexed { index,name ->
-                Column(Modifier.weight(1f).clickable(onClick=onExplore),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(6.dp)) {
+                Column(Modifier.weight(1f).clickable { onCategory(listOf("Tops", "Outerwear", "Footwear", "All")[index]) },horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(6.dp)) {
                     Box(Modifier.size(55.dp).background(MaterialTheme.colorScheme.surface, CircleShape),contentAlignment=Alignment.Center) {
                         Icon(listOf(Icons.Outlined.Checkroom,Icons.Outlined.Layers,Icons.Outlined.Hiking,Icons.Outlined.Apps)[index],null,tint=MaterialTheme.colorScheme.primary)
                     }
@@ -146,7 +152,7 @@ import java.util.Locale
                 Icon(Icons.Outlined.AutoAwesome,null,tint=MaterialTheme.colorScheme.primary,modifier=Modifier.size(30.dp))
                 Column(Modifier.weight(1f)) { Text("Your wardrobe, your rules",fontSize=11.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)
                     Text("Create an outfit",fontWeight=FontWeight.Bold,fontSize=15.sp) }
-                Icon(Icons.Outlined.ArrowForward,null)
+                Icon(Icons.AutoMirrored.Outlined.ArrowForward,null)
             }
         }
         Spacer(Modifier.height(12.dp))
@@ -223,7 +229,7 @@ import java.util.Locale
         }
         Row(Modifier.fillMaxWidth().padding(horizontal=18.dp,vertical=8.dp),horizontalArrangement=Arrangement.SpaceBetween) {
             Text("${state.items.size} pieces",fontSize=12.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)
-            Text("Curated for you  ⌄",fontSize=12.sp,color=MaterialTheme.colorScheme.primary)
+            Text("Bundled clothing collection",fontSize=12.sp,color=MaterialTheme.colorScheme.primary)
         }
         when {
             state.isLoading -> Box(Modifier.fillMaxSize(),contentAlignment=Alignment.Center){CircularProgressIndicator()}
@@ -262,10 +268,11 @@ import java.util.Locale
 
 
 @Composable fun FitClothingDetails(itemId: Long, vm: CatalogViewModel, onBack:()->Unit, onAdd:(ClothingItemEntity)->Unit) {
-    val itemFlow=remember(itemId){vm.observeItem(itemId)}
-    val clothing by itemFlow.collectAsStateWithLifecycle(initialValue=null)
-    val item=clothing
-    if(item==null){Box(Modifier.fillMaxSize(),contentAlignment=Alignment.Center){Text("Loading clothing details…")};return}
+    val itemFlow=remember(itemId){vm.observeItem(itemId).map { true to it }}
+    val result by itemFlow.collectAsStateWithLifecycle(initialValue = false to null)
+    if (!result.first) { Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }; return }
+    val item=result.second
+    if(item==null){FitEmpty("Clothing unavailable", "This item could not be found in the catalog.", onBack, "Go back");return}
     Column(Modifier.fillMaxSize()) {
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(0.dp)) {
             Box(Modifier.fillMaxWidth().height(350.dp).background(MaterialTheme.colorScheme.secondaryContainer)) {

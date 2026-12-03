@@ -1,5 +1,6 @@
 package com.fitme.app.ui.wireframe
 
+import androidx.annotation.DrawableRes
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -13,14 +14,17 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.fitme.app.R
 import com.fitme.app.data.remote.CityLocation
+import com.fitme.app.ui.components.FitMeLogo
 import com.fitme.app.ui.viewmodel.SettingsViewModel
 import kotlinx.coroutines.delay
 
@@ -31,67 +35,32 @@ val FitOccasions = listOf("School", "Casual Outing", "Work", "Formal Event", "Pa
     LaunchedEffect(Unit) { delay(1100); onFinished() }
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background), contentAlignment = Alignment.Center) {
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            Box(Modifier.size(112.dp).border(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = .6f), RoundedCornerShape(45)), contentAlignment = Alignment.Center) {
-                Icon(Icons.Outlined.AutoAwesome, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(54.dp))
-            }
-            FitLogo()
+            FitMeLogo(size = 168.dp)
             Text("Your style, your weather.", color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         LinearProgressIndicator(Modifier.align(Alignment.BottomCenter).padding(bottom = 50.dp).width(100.dp), color = MaterialTheme.colorScheme.primary)
     }
 }
 
-@Composable fun FitLogin(onLogin: (String, String) -> Unit) {
-    var email by remember { mutableStateOf("") }
-    var password by remember { mutableStateOf("") }
-    var error by remember { mutableStateOf<String?>(null) }
-    var passwordVisible by remember { mutableStateOf(false) }
-
-    Box(
-        Modifier
-            .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
-    ) {
+@Composable private fun FitWelcomeCard(
+    title: String,
+    subtitle: String,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         Box(
-            Modifier
-                .fillMaxWidth()
-                .height(250.dp)
-                .background(
-                    MaterialTheme.colorScheme.primaryContainer,
-                    RoundedCornerShape(bottomStart = 92.dp, bottomEnd = 92.dp)
-                )
+            Modifier.fillMaxWidth().height(250.dp).background(
+                MaterialTheme.colorScheme.primaryContainer,
+                RoundedCornerShape(bottomStart = 92.dp, bottomEnd = 92.dp)
+            )
         )
         Column(
-            Modifier
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState())
+            Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState())
                 .padding(horizontal = 22.dp, vertical = 28.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Surface(
-                modifier = Modifier.size(86.dp),
-                shape = CircleShape,
-                color = MaterialTheme.colorScheme.surface,
-                shadowElevation = 5.dp
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        Icons.Outlined.AutoAwesome,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(38.dp)
-                    )
-                }
-            }
-            Spacer(Modifier.height(14.dp))
-            Text(
-                "FitMe",
-                fontFamily = FontFamily.Serif,
-                fontSize = 34.sp,
-                color = MaterialTheme.colorScheme.primary
-            )
-            Spacer(Modifier.height(30.dp))
-
+            FitMeLogo(size = 112.dp)
+            Spacer(Modifier.height(24.dp))
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(28.dp),
@@ -102,114 +71,27 @@ val FitOccasions = listOf("School", "Casual Outing", "Work", "Formal Event", "Pa
                     Modifier.padding(horizontal = 20.dp, vertical = 24.dp),
                     verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
-                    Text(
-                        "Welcome back",
-                        style = MaterialTheme.typography.headlineMedium,
-                        modifier = Modifier.fillMaxWidth(),
-                        textAlign = TextAlign.Center
-                    )
-                    Text(
-                        "Sign in to continue styling your day.",
-                        modifier = Modifier.fillMaxWidth(),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        textAlign = TextAlign.Center,
-                        fontSize = 14.sp
-                    )
+                    Text(title, style = MaterialTheme.typography.headlineMedium,
+                        modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center)
+                    Text(subtitle, modifier = Modifier.fillMaxWidth(),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center, fontSize = 14.sp)
                     Spacer(Modifier.height(4.dp))
-                    OutlinedTextField(
-                        value = email,
-                        onValueChange = { email = it; error = null },
-                        modifier = Modifier.fillMaxWidth(),
-                        singleLine = true,
-                        label = { Text("Email address") },
-                        leadingIcon = { Icon(Icons.Outlined.Email, contentDescription = null) },
-                        shape = RoundedCornerShape(16.dp)
-                    )
-                    OutlinedTextField(
-                        value = password,
-                        onValueChange = { password = it; error = null },
-                        modifier = Modifier.fillMaxWidth(),
-                        singleLine = true,
-                        label = { Text("Password") },
-                        leadingIcon = { Icon(Icons.Outlined.Lock, contentDescription = null) },
-                        trailingIcon = {
-                            IconButton(onClick = { passwordVisible = !passwordVisible }) {
-                                Icon(
-                                    if (passwordVisible) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,
-                                    contentDescription = if (passwordVisible) "Hide password" else "Show password"
-                                )
-                            }
-                        },
-                        visualTransformation = if (passwordVisible) {
-                            androidx.compose.ui.text.input.VisualTransformation.None
-                        } else {
-                            PasswordVisualTransformation()
-                        },
-                        shape = RoundedCornerShape(16.dp)
-                    )
-                    Text(
-                        "Forgot password?",
-                        modifier = Modifier.align(Alignment.End),
-                        color = MaterialTheme.colorScheme.primary,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                    if (error != null) {
-                        Text(
-                            error.orEmpty(),
-                            color = MaterialTheme.colorScheme.error,
-                            fontSize = 12.sp
-                        )
-                    }
-                    Button(
-                        onClick = {
-                            val emailText = email.trim()
-                            when {
-                                emailText.isBlank() || password.isBlank() ->
-                                    error = "Email and password are required."
-                                !emailText.contains("@") ->
-                                    error = "Enter a valid email address."
-                                else -> onLogin(emailText, password)
-                            }
-                        },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(54.dp),
-                        shape = RoundedCornerShape(17.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = MaterialTheme.colorScheme.primary
-                        )
-                    ) {
-                        Text("Log in", fontWeight = FontWeight.Bold)
-                    }
-                }
-            }
-            Spacer(Modifier.height(18.dp))
-            Row(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.Center,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text("New to FitMe? ", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                TextButton(
-                    onClick = {
-                        email = "demo@fitme.app"
-                        password = "fitme123"
-                        onLogin("demo@fitme.app", "fitme123")
-                    }
-                ) {
-                    Text("Try demo login")
+                    content()
                 }
             }
         }
     }
 }
 
-private data class OnboardingPage(val title: String, val subtitle: String, val icon: androidx.compose.ui.graphics.vector.ImageVector)
+private data class OnboardingPage(
+    val title: String,
+    val subtitle: String,
+    @DrawableRes val illustrationRes: Int
+)
 private val pages = listOf(
-    OnboardingPage("Style your everyday.", "Discover thoughtful outfit ideas made for your life and personal style.", Icons.Outlined.Checkroom),
-    OnboardingPage("Dress for the weather.", "Get practical outfit recommendations based on today's local forecast.", Icons.Outlined.WbSunny),
-    OnboardingPage("Make every outfit yours.", "Mix, match, save favorites, and plan looks for the days ahead.", Icons.Outlined.AutoAwesome)
+    OnboardingPage("Style your everyday.", "Discover thoughtful outfit ideas made for your life and personal style.", R.drawable.onboarding_style),
+    OnboardingPage("Dress for the weather.", "Get practical outfit recommendations based on today's local forecast.", R.drawable.onboarding_weather),
+    OnboardingPage("Make every outfit yours.", "Mix, match, save favorites, and plan looks for the days ahead.", R.drawable.onboarding_personal_style)
 )
 
 @Composable fun FitOnboarding(onNext: () -> Unit, onSkip: () -> Unit) {
@@ -217,23 +99,18 @@ private val pages = listOf(
     val item = pages[page]
     Column(Modifier.fillMaxSize().padding(horizontal = 22.dp, vertical = 18.dp), verticalArrangement = Arrangement.spacedBy(15.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-            FitLogo(compact = true)
+            FitMeLogo()
             TextButton(onClick = onSkip) { Text("Skip") }
         }
         Box(Modifier.fillMaxWidth().weight(1f).padding(top = 12.dp).background(if(page==1) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.secondaryContainer,
             RoundedCornerShape(topStart = 175.dp, topEnd = 175.dp, bottomStart = 18.dp, bottomEnd = 18.dp)), contentAlignment = Alignment.Center) {
-            Box(Modifier.size(245.dp, 285.dp).border(1.dp, MaterialTheme.colorScheme.primary.copy(alpha=.18f), RoundedCornerShape(topStart = 130.dp, topEnd = 130.dp)), contentAlignment = Alignment.Center) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Box(Modifier.size(53.dp).background(MaterialTheme.colorScheme.primary, CircleShape))
-                    Box(Modifier.size(125.dp, 145.dp).background(MaterialTheme.colorScheme.primary.copy(alpha=.85f), RoundedCornerShape(topStart = 55.dp, topEnd = 55.dp, bottomStart = 18.dp, bottomEnd = 18.dp)), contentAlignment = Alignment.Center) {
-                        Icon(item.icon, null, tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(54.dp))
-                    }
-                    Row(horizontalArrangement = Arrangement.spacedBy(13.dp)) {
-                        Box(Modifier.size(34.dp, 73.dp).background(MaterialTheme.colorScheme.primary))
-                        Box(Modifier.size(34.dp, 73.dp).background(MaterialTheme.colorScheme.primary))
-                    }
-                }
-            }
+            Image(
+                painter = painterResource(item.illustrationRes),
+                contentDescription = null,
+                modifier = Modifier.fillMaxSize().padding(24.dp),
+                alignment = Alignment.Center,
+                contentScale = ContentScale.Fit
+            )
             Surface(Modifier.align(Alignment.TopEnd).padding(28.dp).size(53.dp), shape = CircleShape, color = MaterialTheme.colorScheme.surface) {
                 Box(contentAlignment = Alignment.Center) { Icon(Icons.Outlined.AutoAwesome, null, tint = MaterialTheme.colorScheme.primary) }
             }

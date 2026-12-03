@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ArrowBack
 import androidx.compose.material3.CircularProgressIndicator
@@ -52,7 +53,7 @@ fun ClothingDetailScreen(
             horizontalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             IconButton(onClick = onBack) {
-                Icon(Icons.Outlined.ArrowBack, contentDescription = "Back to clothing catalog")
+                Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Back to clothing catalog")
             }
             Text("Clothing details", style = MaterialTheme.typography.titleLarge)
         }

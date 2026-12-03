@@ -10,7 +10,7 @@ import androidx.compose.ui.unit.sp
 
 // Aqua-green palette for a fresh, coastal-fit wellness look.
 private val LightColors = lightColorScheme(
-    primary = Color(0xFF1FA7A0),
+    primary = Color(0xFF087F79),
     onPrimary = Color.White,
     primaryContainer = Color(0xFFE3F8F5),
     onPrimaryContainer = Color(0xFF0B564F),
@@ -22,10 +22,10 @@ private val LightColors = lightColorScheme(
     surface = Color(0xFFFFFFFF),
     onSurface = Color(0xFF183D39),
     surfaceVariant = Color(0xFFEEF9F7),
-    onSurfaceVariant = Color(0xFF5F7F7B),
+    onSurfaceVariant = Color(0xFF506D69),
     outline = Color(0xFFB5DDD7),
     outlineVariant = Color(0xFFD9F3F0),
-    error = Color(0xFFB95D56)
+    error = Color(0xFF9F3933)
 )
 
 private val DarkColors = darkColorScheme(

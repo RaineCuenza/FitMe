@@ -4,6 +4,7 @@ import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.automirrored.outlined.ArrowForward
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
@@ -13,7 +14,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -31,17 +31,6 @@ object FitColors {
     val foam = Color(0xFFE3F8F5)
     val muted = Color(0xFF5F7F7B)
     val border = Color(0xFFD9F3F0)
-}
-
-@Composable fun FitLogo(compact: Boolean = false) {
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Box(
-            Modifier.size(if (compact) 34.dp else 44.dp)
-                .border(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = .55f), RoundedCornerShape(50))
-                .clip(CircleShape), contentAlignment = Alignment.Center
-        ) { Icon(Icons.Outlined.AutoAwesome, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(if (compact) 19.dp else 26.dp)) }
-        Text("FitMe", fontFamily = FontFamily.Serif, fontSize = if (compact) 25.sp else 37.sp, color = MaterialTheme.colorScheme.primary)
-    }
 }
 
 @Composable fun FitPageHeader(title: String, eyebrow: String? = null, onBack: (() -> Unit)? = null, trailing: (@Composable () -> Unit)? = null) {
@@ -69,7 +58,7 @@ object FitColors {
         Text(title, fontFamily = FontFamily.Serif, fontSize = 23.sp, lineHeight = 27.sp)
         if (action != null && onAction != null) TextButton(onClick = onAction) {
             Text(action, fontSize = 12.sp, color = MaterialTheme.colorScheme.primary)
-            Icon(Icons.Outlined.ArrowForward, null, modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary)
+            Icon(Icons.AutoMirrored.Outlined.ArrowForward, null, modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary)
         }
     }
 }
@@ -86,7 +75,7 @@ object FitColors {
 
 @Composable fun FitItemArt(item: ClothingItemEntity, modifier: Modifier = Modifier) {
     Box(modifier.clip(RoundedCornerShape(15.dp)).background(MaterialTheme.colorScheme.surfaceVariant), contentAlignment = Alignment.Center) {
-        Image(painterResource(ClothingArtwork.forReference(item.imageReference)), contentDescription = item.name,
+        coil.compose.AsyncImage(model = ClothingArtwork.forReference(item.imageReference), contentDescription = item.name,
             modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
     }
 }
@@ -119,7 +108,7 @@ object FitColors {
                 FitItemArt(first, Modifier.weight(1f).fillMaxHeight(.86f))
                 if (shown.size > 1) {
                     Column(Modifier.weight(.85f).fillMaxHeight(.86f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        shown.drop(1).take(2).forEach { clothing ->
+                        shown.drop(1).take(3).forEach { clothing ->
                             FitItemArt(clothing, Modifier.weight(1f).fillMaxWidth())
                         }
                     }

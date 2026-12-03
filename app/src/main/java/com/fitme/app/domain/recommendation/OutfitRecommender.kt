@@ -43,7 +43,7 @@ object OutfitRecommender {
         fun score(item: ClothingItemEntity): Int {
             val weather = if (situation.band in item.weatherConditions) 6 else -2
             val occasionMatch = if (occasion in item.occasions) 5 else -3
-            val styleMatch = if (style == item.style) 4 else 0
+            val styleMatch = if (item.style in style.split("|")) 4 else 0
             val rainBonus = if (situation.rainExpected && "Rainy" in item.weatherConditions) 9 else 0
             val rainPenalty = if (situation.rainExpected && item.category in listOf("Outerwear", "Footwear") && "Rainy" !in item.weatherConditions) -8 else 0
             return weather + occasionMatch + styleMatch + rainBonus + rainPenalty

@@ -78,6 +78,7 @@ class CatalogViewModel(application: Application) : AndroidViewModel(application)
                 repository.seedIfNeeded()
                 initialization.value = Initialization.Ready
             } catch (error: Exception) {
+                if (error is kotlinx.coroutines.CancellationException) throw error
                 initialization.value = Initialization.Failed(
                     error.localizedMessage ?: "Unable to load the clothing catalog."
                 )

@@ -39,7 +39,7 @@ private val slots = listOf("Tops", "Bottoms", "Dresses", "Outerwear", "Footwear"
     val catalog by vm.catalog.collectAsStateWithLifecycle()
     val chosen=state.selections.values.mapNotNull { id->catalog.firstOrNull {it.id==id} }
     var saveSheet by remember {mutableStateOf(false)}
-    var favorite by remember {mutableStateOf(true)}
+    var favorite by remember(state.editingId, state.favorite) {mutableStateOf(state.favorite)}
     Column(Modifier.fillMaxSize()) {
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal=18.dp),verticalArrangement=Arrangement.spacedBy(13.dp)) {
             FitPageHeader(if(state.editingId==null)"Outfit builder" else "Edit outfit",trailing={TextButton(onClick={vm.clearBuilder()}){Text("Clear")}})
@@ -160,10 +160,12 @@ private val slots = listOf("Tops", "Bottoms", "Dresses", "Outerwear", "Footwear"
     }
 }
 
-@Composable fun FitOutfitDetails(vm: OutfitViewModel,id:Long,onBack:()->Unit,onEdit:(Long)->Unit,onPlan:(Long)->Unit) {
+@Composable fun FitOutfitDetails(vm: OutfitViewModel,id:Long,onBack:()->Unit,onEdit:(Long)->Unit,onPlan:(Long)->Unit,onClothing:(Long)->Unit) {
     val all by vm.allOutfits.collectAsStateWithLifecycle()
     val saved=all.firstOrNull {it.outfit.id==id}
     var confirmDelete by remember { mutableStateOf(false) }
+    val loaded by vm.outfitsLoaded.collectAsStateWithLifecycle()
+    if (!loaded) { Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }; return }
     if(saved==null){FitEmpty("Outfit unavailable","This look may have been deleted.",onBack,"Go back");return}
     Column(Modifier.fillMaxSize()) {
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(18.dp),verticalArrangement=Arrangement.spacedBy(14.dp)) {
@@ -175,7 +177,7 @@ private val slots = listOf("Tops", "Bottoms", "Dresses", "Outerwear", "Footwear"
             Text(saved.outfit.name,fontFamily=FontFamily.Serif,fontSize=32.sp)
             Text("A curated combination using your favorite FitMe pieces.",fontSize=12.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)
             FitSection("${saved.items.size} pieces")
-            saved.items.forEach {item->FitPieceRow(item,onClick={})}
+            saved.items.forEach {item->FitPieceRow(item,onClick={onClothing(item.id)})}
             TextButton(onClick={confirmDelete=true}) {
                 Icon(Icons.Outlined.DeleteOutline,null);Spacer(Modifier.width(6.dp));Text("Delete outfit")
             }
@@ -196,7 +198,7 @@ private val slots = listOf("Tops", "Bottoms", "Dresses", "Outerwear", "Footwear"
     val outfits by vm.allOutfits.collectAsStateWithLifecycle()
     val plans by vm.plannedOutfits.collectAsStateWithLifecycle()
     val chosen=outfits.firstOrNull{it.outfit.id==outfitId} ?: outfits.firstOrNull()
-    var day by remember { mutableStateOf(LocalDate.now()) }
+    var day by remember { mutableStateOf(vm.planningDate) }
     var selectedOutfit by remember(outfitId){mutableLongStateOf(outfitId)}
     val displayed=outfits.firstOrNull {it.outfit.id==selectedOutfit} ?: chosen
     val storedPlan=plans.firstOrNull { it.plannedDate==day.toString() }
@@ -206,14 +208,14 @@ private val slots = listOf("Tops", "Bottoms", "Dresses", "Outerwear", "Footwear"
             Surface(shape=RoundedCornerShape(22.dp),color=MaterialTheme.colorScheme.surface) {
                 Column(Modifier.padding(18.dp),verticalArrangement=Arrangement.spacedBy(14.dp)) {
                     Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically) {
-                        IconButton(onClick={day=day.minusMonths(1)}){Icon(Icons.Outlined.ChevronLeft,"Previous month")}
+                        IconButton(onClick={day=day.minusMonths(1);vm.planningDate=day}){Icon(Icons.Outlined.ChevronLeft,"Previous month")}
                         Text(day.format(DateTimeFormatter.ofPattern("MMMM yyyy")),fontFamily=FontFamily.Serif,fontSize=23.sp)
-                        IconButton(onClick={day=day.plusMonths(1)}){Icon(Icons.Outlined.ChevronRight,"Next month")}
+                        IconButton(onClick={day=day.plusMonths(1);vm.planningDate=day}){Icon(Icons.Outlined.ChevronRight,"Next month")}
                     }
                     Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(4.dp)) {
                         (0..6).forEach {offset->
                             val candidate=day.minusDays(day.dayOfWeek.value.toLong()-1).plusDays(offset.toLong())
-                            Column(Modifier.weight(1f).clickable{day=candidate}.background(
+                            Column(Modifier.weight(1f).clickable{day=candidate;vm.planningDate=day}.background(
                                 if(day==candidate)MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface,
                                 RoundedCornerShape(12.dp)).padding(vertical=11.dp),horizontalAlignment=Alignment.CenterHorizontally) {
                                 Text(candidate.dayOfWeek.name.take(1),fontSize=11.sp,
@@ -225,7 +227,7 @@ private val slots = listOf("Tops", "Bottoms", "Dresses", "Outerwear", "Footwear"
                         }
                     }
                     TextButton(onClick={
-                        DatePickerDialog(context,{_,y,m,d->day=LocalDate.of(y,m+1,d)},day.year,day.monthValue-1,day.dayOfMonth).show()
+                        DatePickerDialog(context,{_,y,m,d->day=LocalDate.of(y,m+1,d);vm.planningDate=day},day.year,day.monthValue-1,day.dayOfMonth).show()
                     },modifier=Modifier.align(Alignment.CenterHorizontally)){Text("Choose another date")}
                 }
             }

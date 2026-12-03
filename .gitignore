@@ -10,3 +10,16 @@
 .DS_Store
 .kotlin/
 /FitMe.zip
+/app/google-services.json
+node_modules/
+backend/dist/
+.env
+.env.*
+*.log
+.firebase/
+*-service-account*.json
+/secrets/
+/backend/credentials/
+/backend/.shopping-budget.json*
+/service-account*.json
+**/serviceAccount*.json

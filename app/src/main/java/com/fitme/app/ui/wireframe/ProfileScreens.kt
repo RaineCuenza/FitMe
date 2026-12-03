@@ -6,6 +6,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.automirrored.outlined.ArrowForward
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Logout
 import androidx.compose.material.icons.outlined.*
@@ -19,6 +20,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.fitme.app.ui.components.FitMeLogo
 import com.fitme.app.ui.viewmodel.SettingsViewModel
 import com.fitme.app.ui.viewmodel.OutfitViewModel
 
@@ -37,7 +39,7 @@ import com.fitme.app.ui.viewmodel.OutfitViewModel
     }
 }
 
-@Composable fun FitProfile(settingsVM:SettingsViewModel,onLocation:()->Unit,onStyles:()->Unit,onOccasions:()->Unit,onPlanned:()->Unit,onReplay:()->Unit,onLogout:()->Unit) {
+@Composable fun FitProfile(settingsVM:SettingsViewModel,accountName:String,onLocation:()->Unit,onStyles:()->Unit,onOccasions:()->Unit,onPlanned:()->Unit,onReplay:()->Unit,onAccount:()->Unit,onLogout:()->Unit) {
     val prefs by settingsVM.preferences.collectAsStateWithLifecycle()
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal=18.dp),verticalArrangement=Arrangement.spacedBy(16.dp)) {
         FitPageHeader("Profile")
@@ -46,13 +48,15 @@ import com.fitme.app.ui.viewmodel.OutfitViewModel
                 Box(Modifier.size(66.dp).background(MaterialTheme.colorScheme.primary,CircleShape),contentAlignment=Alignment.Center) {
                     Icon(Icons.Outlined.PersonOutline,null,Modifier.size(33.dp),tint=MaterialTheme.colorScheme.onPrimary)
                 }
-                Column {Text("YOUR FITME",fontSize=10.sp,color=MaterialTheme.colorScheme.primary,letterSpacing=1.sp)
-                    Text("Made for you",fontFamily=FontFamily.Serif,fontSize=25.sp)
+                Column(Modifier.weight(1f)) {Text("YOUR FITME",fontSize=10.sp,color=MaterialTheme.colorScheme.primary,letterSpacing=1.sp)
+                    Text(accountName,fontFamily=FontFamily.Serif,fontSize=25.sp)
+                    Text("Verified FitMe account",fontSize=12.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)
                     Text(prefs.styles.replace('|', '·'),fontSize=11.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)}
             }
         }
         Text("PREFERENCES",fontSize=10.sp,letterSpacing=1.5.sp,color=MaterialTheme.colorScheme.primary,fontWeight=FontWeight.Bold)
         Column(verticalArrangement=Arrangement.spacedBy(5.dp)) {
+            SettingRow(Icons.Outlined.PersonOutline,"Account","Name, email and password",onAccount)
             SettingRow(Icons.Outlined.Place,"Preferred location",prefs.city,onLocation)
             SettingRow(Icons.Outlined.AutoAwesome,"Personal style",prefs.styles.replace('|', ','),onStyles)
             SettingRow(Icons.Outlined.CalendarMonth,"Preferred occasions",prefs.occasion,onOccasions)
@@ -81,7 +85,7 @@ import com.fitme.app.ui.viewmodel.OutfitViewModel
         }
         Surface(shape=RoundedCornerShape(17.dp),color=MaterialTheme.colorScheme.primaryContainer) {
             Column(Modifier.fillMaxWidth().padding(18.dp),verticalArrangement=Arrangement.spacedBy(5.dp)) {
-                FitLogo(compact=true)
+                FitMeLogo()
                 Text("Thoughtful outfits for every forecast.",fontSize=12.sp)
                 Text("Version 1.0 · Weather by Open-Meteo · Photos: Unsplash",fontSize=10.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)
             }
@@ -163,7 +167,7 @@ import com.fitme.app.ui.viewmodel.OutfitViewModel
                         FitLookComposition(o.items,Modifier.size(90.dp))
                         Column(Modifier.weight(1f)) {Text(o.outfit.name,fontFamily=FontFamily.Serif,fontSize=19.sp)
                             Text(o.outfit.occasion,fontSize=11.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)}
-                        Icon(Icons.Outlined.ArrowForward,null)
+                        Icon(Icons.AutoMirrored.Outlined.ArrowForward,null)
                     }
                 }
             }

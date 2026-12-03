@@ -16,6 +16,7 @@ data class BuilderState(
     val name: String = "",
     val occasion: String = "Casual Outing",
     val selections: Map<String, Long> = emptyMap(),
+    val favorite: Boolean = true,
     val busy: Boolean = false,
     val error: String? = null
 )
@@ -23,7 +24,10 @@ data class BuilderState(
 class OutfitViewModel(application: Application) : AndroidViewModel(application) {
     private val repo = (application as FitMeApplication).outfitRepository
     private val catalogRepo = (application as FitMeApplication).catalogRepository
-    val allOutfits: StateFlow<List<OutfitWithItems>> = repo.outfits.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    val outfitsLoaded = MutableStateFlow(false)
+    var planningDate = java.time.LocalDate.now()
+    private var savingSuggestion = false
+    val allOutfits: StateFlow<List<OutfitWithItems>> = repo.outfits.onEach { outfitsLoaded.value = true }.catch { _message.value = "Unable to load saved outfits."; outfitsLoaded.value = true }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
     val plannedOutfits = repo.plans.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
     val catalog = catalogRepo.catalog.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
     private val _builder = MutableStateFlow(BuilderState())
@@ -33,37 +37,46 @@ class OutfitViewModel(application: Application) : AndroidViewModel(application) 
 
     fun startNew(occasion: String = "Casual Outing") { _builder.value = BuilderState(occasion = occasion) }
     fun startEdit(id: Long) {
+        if (_builder.value.editingId == id || _builder.value.busy) return
+        _builder.value = _builder.value.copy(busy = true)
         viewModelScope.launch {
+            try {
             val outfit = repo.find(id)
             _builder.value = if (outfit != null) {
                 BuilderState(
                     editingId = id,
+                    favorite = outfit.outfit.isFavorite,
                     name = outfit.outfit.name,
                     occasion = outfit.outfit.occasion,
                     selections = outfit.items.associate { it.category to it.id }
                 )
             } else BuilderState(error = "Outfit not found.")
+            } catch (e: Exception) { if (e is CancellationException) throw e; _builder.value = _builder.value.copy(busy = false, error = "Unable to open outfit.") }
         }
     }
     fun startReuse(id: Long) {
         viewModelScope.launch {
+            try {
             val outfit = repo.find(id)
             _builder.value = if (outfit != null) BuilderState(
                 name = "${outfit.outfit.name} (copy)",
                 occasion = outfit.outfit.occasion,
                 selections = outfit.items.associate { it.category to it.id }
             ) else BuilderState(error = "Outfit not found.")
+            } catch (e: Exception) { if (e is CancellationException) throw e; _message.value = "Unable to open outfit." }
         }
     }
     fun saveSuggestion(suggestion: OutfitSuggestion, onSuccess: () -> Unit) {
+        if (savingSuggestion) return
+        savingSuggestion = true
         viewModelScope.launch {
             try {
-                val id = repo.save(null, "Weather-ready outfit", suggestion.occasion, suggestion.items.map { it.id })
-                repo.setFavorite(id, true)
+                repo.save(null, "Weather-ready outfit", suggestion.occasion, suggestion.items.map { it.id }, favorite = true)
                 onSuccess()
             } catch (e: Exception) {
-                _message.value = e.message ?: "Unable to save recommendation."
-            }
+                if (e is CancellationException) throw e
+                _message.value = "Unable to save recommendation."
+            } finally { savingSuggestion = false }
         }
     }
     fun clearBuilder(occasion: String = "Casual Outing") { _builder.value = BuilderState(occasion = occasion) }
@@ -79,8 +92,7 @@ class OutfitViewModel(application: Application) : AndroidViewModel(application) 
         _builder.value = state.copy(busy = true, error = null)
         viewModelScope.launch {
             try {
-                val id = repo.save(state.editingId, state.name, state.occasion, state.selections.values.toList())
-                repo.setFavorite(id, favorite)
+                val id = repo.save(state.editingId, state.name, state.occasion, state.selections.values.toList(), favorite)
                 _builder.value = BuilderState()
                 onSuccess(id)
             } catch (e: Exception) {
@@ -123,19 +135,19 @@ class OutfitViewModel(application: Application) : AndroidViewModel(application) 
     }
     fun toggleFavorite(outfit: OutfitWithItems) = viewModelScope.launch {
         try { repo.setFavorite(outfit.outfit.id, !outfit.outfit.isFavorite) }
-        catch (e: Exception) { _message.value = e.message ?: "Unable to update favorite." }
+        catch (e: Exception) { if (e is CancellationException) throw e; _message.value = e.message ?: "Unable to update favorite." }
     }
     fun delete(id: Long) = viewModelScope.launch {
         try { repo.delete(id) }
-        catch (e: Exception) { _message.value = e.message ?: "Unable to delete outfit." }
+        catch (e: Exception) { if (e is CancellationException) throw e; _message.value = e.message ?: "Unable to delete outfit." }
     }
     fun plan(id: Long, isoDate: String) = viewModelScope.launch {
         try { repo.plan(id, isoDate); _message.value = "Outfit scheduled for $isoDate" }
-        catch (e: Exception) { _message.value = e.message ?: "Unable to schedule outfit." }
+        catch (e: Exception) { if (e is CancellationException) throw e; _message.value = e.message ?: "Unable to schedule outfit." }
     }
     fun deletePlan(id: Long) = viewModelScope.launch {
         try { repo.removePlan(id) }
-        catch (e: Exception) { _message.value = e.message ?: "Unable to remove plan." }
+        catch (e: Exception) { if (e is CancellationException) throw e; _message.value = e.message ?: "Unable to remove plan." }
     }
     fun dismissMessage() { _message.value = null }
 }

@@ -14,6 +14,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.fitme.app.data.local.OutfitWithItems
+import com.fitme.app.ui.components.FitMeLogo
 import com.fitme.app.ui.components.OutfitPreview
 import com.fitme.app.ui.viewmodel.OutfitViewModel
 import java.time.LocalDate
@@ -99,7 +100,7 @@ fun FavoritesScreen(
     if (message != null) {
         AlertDialog(
             onDismissRequest = viewModel::dismissMessage,
-            title = { Text("FitMe") },
+            title = { FitMeLogo(size = 56.dp) },
             text = { Text(message.orEmpty()) },
             confirmButton = { TextButton(onClick = viewModel::dismissMessage) { Text("OK") } }
         )

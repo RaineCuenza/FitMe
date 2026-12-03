@@ -12,13 +12,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.fitme.app.ui.components.FitMeLogo
 import com.fitme.app.ui.viewmodel.SettingsViewModel
 
 private val profileStyles = listOf("Casual", "Formal", "Sporty", "Minimalist", "Streetwear", "Smart Casual")
 private val profileOccasions = listOf("School", "Casual Outing", "Formal Event", "Work", "Party", "Sports", "Special Events")
 
 @Composable
-fun ProfileScreen(viewModel: SettingsViewModel) {
+fun ProfileScreen(viewModel: SettingsViewModel, onLogout: () -> Unit) {
     val prefs by viewModel.preferences.collectAsStateWithLifecycle()
     val cities by viewModel.cities.collectAsStateWithLifecycle()
     val cityError by viewModel.locationError.collectAsStateWithLifecycle()
@@ -105,12 +106,13 @@ fun ProfileScreen(viewModel: SettingsViewModel) {
             }
         }
         OutlinedButton(
-            onClick = { viewModel.setLoggedIn(false) },
+            onClick = onLogout,
             modifier = Modifier.fillMaxWidth()
         ) {
             Text("Log out")
         }
-        Text("FitMe · Offline wardrobe and outfit planner", style = MaterialTheme.typography.labelLarge)
+        FitMeLogo()
+        Text("Offline wardrobe and outfit planner", style = MaterialTheme.typography.labelLarge)
         Text("Weather data: Open-Meteo (open-meteo.com).", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }

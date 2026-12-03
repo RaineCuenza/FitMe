@@ -12,6 +12,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.fitme.app.domain.recommendation.OutfitRecommender
+import com.fitme.app.ui.components.FitMeLogo
 import com.fitme.app.ui.components.OutfitPreview
 import com.fitme.app.ui.components.TitleSection
 import com.fitme.app.ui.viewmodel.OutfitViewModel
@@ -44,10 +45,7 @@ fun HomeScreen(
         modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 20.dp),
         verticalArrangement = Arrangement.spacedBy(18.dp)
     ) {
-        Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-            Icon(Icons.Outlined.Spa, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-            Text("FitMe", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-        }
+        FitMeLogo()
         Text("A little more you, every day.", style = MaterialTheme.typography.titleLarge)
         Text("Plan outfits that match your day, style, and the weather.", color = MaterialTheme.colorScheme.onSurfaceVariant)
         Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer), modifier = Modifier.fillMaxWidth()) {

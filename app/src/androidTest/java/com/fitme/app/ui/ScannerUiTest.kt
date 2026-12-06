@@ -1,7 +1,11 @@
 package com.fitme.app.ui
 
 import android.Manifest
-import android.app.Application
+import android.content.ContentValues
+import android.provider.MediaStore
+import android.view.accessibility.AccessibilityNodeInfo
+import androidx.compose.runtime.Composable
+import com.fitme.app.data.local.CatalogSeed
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.lifecycle.ViewModelProvider
@@ -21,9 +25,12 @@ import org.junit.Test
 class ScannerUiTest {
     @get:Rule val compose = createAndroidComposeRule<UiTestActivity>()
     private fun scanner() = ViewModelProvider(compose.activity, ViewModelProvider.AndroidViewModelFactory.getInstance(compose.activity.application))[ScannerViewModel::class.java]
+    @Composable private fun Screen(vm: ScannerViewModel, exit: () -> Unit = {}) {
+        ScannerScreen(vm, CatalogSeed.items, null, "Casual Outing", "Casual", exit, {}, {}, {}, {}, {})
+    }
     @Test fun aDeniedCameraPermissionOffersRecoveryAndGalleryAlternative() {
         val vm = scanner()
-        compose.setContent { FitMeTheme(false) { CameraScreen(vm) {} } }
+        compose.setContent { FitMeTheme(false) { Screen(vm) } }
         compose.onNodeWithText("Allow camera").performClick()
         val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
         fun denyButton() = listOf("Don't allow", "Don’t allow").flatMap {
@@ -36,16 +43,42 @@ class ScannerUiTest {
         compose.onNodeWithText("Open app permissions").assertIsDisplayed()
         assertNull(vm.state.value.photo)
     }
-    @Test fun scannerOffersRealCameraAndGalleryWithoutUploadingAnything() {
-        val vm = scanner(); var cameraOpened = false
-        compose.setContent { FitMeTheme(false) { ScannerScreen(vm, {}, { cameraOpened = true }, {}, {}) } }
-        compose.onNodeWithText("Choose from gallery").assertIsDisplayed()
-        compose.onNodeWithText("Take a photo").performClick()
-        assertTrue(cameraOpened); assertNull(vm.state.value.photo); assertNull(vm.state.value.record)
+    @Test fun galleryPickerDeliversActualImageToPreview() {
+        val vm = scanner()
+        val context = compose.activity
+        val provider = context.contentResolver
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val uri = provider.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, ContentValues().apply {
+            put(MediaStore.Images.Media.DISPLAY_NAME,"fitme-outfit-${System.currentTimeMillis()}.jpg")
+            put(MediaStore.Images.Media.MIME_TYPE,"image/jpeg")
+            put(MediaStore.Images.Media.DATE_TAKEN,System.currentTimeMillis())
+        })!!
+        try {
+            instrumentation.context.assets.open("outfits/dress.jpg").use { input ->
+                provider.openOutputStream(uri)!!.use { input.copyTo(it) }
+            }
+            compose.setContent { FitMeTheme(false) { Screen(vm) } }
+            compose.onNodeWithText("Choose from gallery").performClick()
+            val automation = instrumentation.uiAutomation
+            fun photo(node: AccessibilityNodeInfo?): AccessibilityNodeInfo? {
+                if (node == null) return null
+                if (listOf("icon_thumbnail","image_thumbnail","thumbnail").any { node.viewIdResourceName?.endsWith("/$it") == true } ||
+                    node.contentDescription?.toString()?.contains("Photo taken",true) == true) return node
+                for (i in 0 until node.childCount) photo(node.getChild(i))?.let { return it }
+                return null
+            }
+            compose.waitUntil(20_000) { photo(automation.rootInActiveWindow) != null }
+            var target = photo(automation.rootInActiveWindow)
+            while (target != null && !target.isClickable) target = target.parent
+            assertTrue(target?.performAction(AccessibilityNodeInfo.ACTION_CLICK) == true)
+            compose.waitUntil(20_000) { vm.state.value.photo != null }
+            compose.onNodeWithText("Analyze Outfit").assertExists()
+            assertNull(vm.state.value.record)
+        } finally { provider.delete(uri,null,null); compose.runOnIdle { vm.newScan() } }
     }
     @Test fun systemBackClearsThePhotoAndExitsScanner() {
         val vm = scanner(); var exited = false
-        compose.setContent { FitMeTheme(false) { ScannerScreen(vm, { exited = true }, {}, {}, {}) } }
+        compose.setContent { FitMeTheme(false) { Screen(vm) { exited = true } } }
         compose.runOnIdle {
             vm.acceptPhoto(android.net.Uri.parse("android.resource://${compose.activity.packageName}/${com.fitme.app.R.drawable.clothing_001}"))
         }
@@ -68,12 +101,12 @@ class ScannerUiTest {
     @Test fun zCameraPermissionAndPreviewCaptureProduceSanitizedPhoto() {
         val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
         automation.grantRuntimePermission(compose.activity.packageName, Manifest.permission.CAMERA)
-        val vm = scanner(); var captured = false
-        compose.setContent { FitMeTheme(false) { CameraScreen(vm) { captured = true } } }
+        val vm = scanner()
+        compose.setContent { FitMeTheme(false) { Screen(vm) } }
         compose.waitUntil(20_000) { compose.onAllNodesWithText("Capture outfit").fetchSemanticsNodes().isNotEmpty() }
         compose.waitUntil(20_000) { runCatching { compose.onNodeWithText("Capture outfit").assertIsEnabled(); true }.getOrDefault(false) }
         compose.onNodeWithText("Capture outfit").performClick()
-        compose.waitUntil(20_000) { captured && vm.state.value.photo != null }
+        compose.waitUntil(20_000) { vm.state.value.photo != null }
         assertTrue(vm.state.value.photo!!.exists()); assertTrue(vm.state.value.photo!!.length() <= 1_500_000)
         compose.runOnIdle { vm.newScan() }
     }

@@ -1,77 +1,43 @@
 package com.fitme.app.ui
 
-import android.graphics.Bitmap
-import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.asAndroidBitmap
-import androidx.compose.ui.test.*
-import androidx.compose.ui.test.junit4.createAndroidComposeRule
-import androidx.compose.ui.unit.dp
-import com.fitme.app.UiTestActivity
-import com.fitme.app.domain.scanner.*
-import com.fitme.app.ui.scanner.*
-import com.fitme.app.ui.theme.FitMeTheme
-import com.fitme.app.ui.viewmodel.ItemShoppingState
+import android.content.ActivityNotFoundException
+import android.content.ContextWrapper
+import android.content.Intent
+import androidx.test.platform.app.InstrumentationRegistry
+import com.fitme.app.data.local.CatalogSeed
+import com.fitme.app.ui.scanner.ShopeeSearch
+import com.fitme.app.ui.scanner.openShoppingLink
 import org.junit.Assert.*
-import org.junit.Rule
 import org.junit.Test
-import java.io.File
 
 class ShoppingUiTest {
-    @get:Rule val compose = createAndroidComposeRule<UiTestActivity>()
-    private val item = DetectedClothingItem("shirt", "White oversized shirt", ClothingCategory.TOP, "White", "Solid", "Casual", "Oversized", "Visible shirt", searchKeywords = listOf("white", "oversized", "shirt"))
-    private var opened = ""
-    private var retries = 0
-    private fun section(snapshot: ItemShoppingSnapshot? = null, status: ItemShoppingState = ItemShoppingState(), configured: Boolean = false) {
-        compose.setContent { FitMeTheme(false) {
-            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp)) {
-                ShoppingItemSection(item, snapshot, status, configured, false, emptySet(), { retries++ }, { opened = it }, {}, {}, {})
-            }
-        } }
+    private val context get() = InstrumentationRegistry.getInstrumentation().targetContext
+    @Test fun encodedSearchUsesOneKeywordAndLetsAndroidChooseTheApp() {
+        val value = "Blue & white T-shirt / café + 50%"
+        val uri = ShopeeSearch.uri(value)
+        assertEquals("https", uri.scheme); assertEquals("shopee.ph",uri.host); assertEquals("/search",uri.path)
+        assertEquals(setOf("keyword"),uri.queryParameterNames); assertEquals(value,uri.getQueryParameter("keyword"))
+        assertFalse(uri.toString().contains(" "))
+        val intents = mutableListOf<Intent>()
+        openShoppingLink(object : ContextWrapper(context) { override fun startActivity(intent: Intent) { intents += intent } },
+            uri.toString()) { fail(it) }
+        val intent = intents.single()
+        assertEquals(Intent.ACTION_VIEW,intent.action); assertNull(intent.`package`); assertEquals(uri,intent.data)
+        val catalogQuery = ShopeeSearch.keywords(CatalogSeed.items.first { it.id == 14L }).lowercase()
+        assertEquals(1,Regex("black").findAll(catalogQuery).count()); assertTrue("trousers" in catalogQuery)
     }
-    @Test fun missingProviderStillOpensEncodedMarketplaceQueries() {
-        section()
-        compose.onNodeWithText("Search on Shopee").performScrollTo().performClick()
-        assertEquals(ShoppingSearch.links(item).first().url, opened)
-        compose.onNodeWithText("Search on Google Shopping").performScrollTo().performClick()
-        assertEquals(ShoppingSearch.links(item).last().url, opened)
-        compose.onNodeWithText("Shop Now").assertDoesNotExist()
-    }
-    @Test fun failureOffersRetryAndMarketplaceFallback() {
-        section(status = ItemShoppingState(error = "Shopping allowance reached."), configured = true)
-        compose.onNodeWithText("Retry product search").performScrollTo().performClick()
-        assertEquals(1, retries)
-        compose.onNodeWithText("Search on Lazada").performScrollTo().performClick()
-        assertTrue(opened.startsWith("https://www.lazada.com.ph/catalog/"))
-    }
-    @Test fun emptyResponseDoesNotInventProductCards() {
-        section(ItemShoppingSnapshot(item.id, "white shirt", emptyList(), "Test provider", 1), configured = true)
-        compose.onNodeWithText("No purchasable listings were returned for this item. Try a marketplace search below.").assertIsDisplayed()
-        compose.onNodeWithText("Shop Now").assertDoesNotExist()
-    }
-    @Test fun loadingKeepsMarketplaceSearchesAvailable() {
-        section(status = ItemShoppingState(loading = true), configured = true)
-        compose.onNodeWithText("Finding similar products…").assertIsDisplayed()
-        compose.onNodeWithText("Search on Shopee").performScrollTo().performClick()
-        assertFalse(opened.isBlank())
-    }
-    @Test fun providerProductOpensItsOwnUrlAndFavoriteActionWorks() {
-        // Test fixture only; never a production fallback listing.
-        val product = SimilarProduct("Fixture oversized shirt", "https://shop.example.com/product/shirt", "Fixture retailer", price = "₱499", currency = "PHP", rating = 4.5, reviews = 17)
-        var favorite = false
-        compose.setContent { FitMeTheme(false) {
-            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp)) {
-                ProductCard(product, false, { opened = product.url }, { favorite = true }, true, Modifier.fillMaxWidth())
-            }
-        } }
-        compose.onNodeWithText("₱499").assertIsDisplayed()
-        compose.onNodeWithText("Shop Now").performScrollTo().performClick()
-        assertEquals(product.url, opened)
-        compose.onNodeWithContentDescription("Save ${product.title} to favorites").performClick()
-        assertTrue(favorite)
-        val bitmap = compose.onRoot().captureToImage().asAndroidBitmap()
-        File(compose.activity.cacheDir, "shopping-ui-preview.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+
+    @Test fun triesBrowserFallbackAndReportsMissingHandlers() {
+        val uri = ShopeeSearch.uri("Black dress").toString()
+        var attempts = 0
+        var error: String? = null
+        val noHandler = object : ContextWrapper(context) {
+            override fun startActivity(intent: Intent) { attempts++; throw ActivityNotFoundException() }
+            override fun startActivity(intent: Intent, options: android.os.Bundle?) { attempts++; throw ActivityNotFoundException() }
+        }
+        openShoppingLink(noHandler,uri) { error = it }
+        assertEquals(2,attempts); assertTrue(error!!.contains("Copy"))
+        openShoppingLink(noHandler,"file:///private.txt") { error = it }
+        assertEquals(2,attempts); assertTrue(error!!.contains("invalid"))
     }
 }

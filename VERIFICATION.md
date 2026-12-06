@@ -1,6 +1,85 @@
 # FitMe verification record
 
-Implementation and checks: 2026-11-27–28, macOS, JDK 21, Gradle 8.13. Android device: `Medium_Phone`, Android 17 / API 37, ARM64 emulator. Current shopping checks are recorded first; the earlier baseline below is historical. Authentication/database integration tests use local Firebase emulators.
+Implementation and checks: 2026-11-27–2026-12-03, macOS, JDK 21, Gradle 8.13. Android device: `Medium_Phone`, Android 17 / API 37, ARM64 emulator. The most recent checks are recorded first; earlier sections are historical. Authentication/database integration tests use local Firebase emulators.
+
+## Project error review — 2026-12-03
+
+The initial debug/release builds, instrumentation compilation, backend tests and Android lint completed successfully. There were no compiler or lint errors; lint reported 35 warnings. `.gitignore` was reviewed and did not need changes. The following runtime defects and resource issues were reported before editing:
+
+| Finding | Fix |
+|---|---|
+| System Back exited the scanner without its photo/request cleanup. | `ScannerScreen` now routes system Back and its header button through the same cleanup and navigation callback. |
+| Cancellation while returning from image preparation/cropping could discard the file result without deleting it. | `ImageProcessor` retains ownership until delivery and deletes an undelivered output on failure/cancellation; an existing crop input remains intact. This covers the [coroutine result-delivery cancellation behavior](https://kotlinlang.org/api/kotlinx.coroutines/kotlinx-coroutines-core/kotlinx.coroutines/with-context.html). |
+| Shared shopping requests used the first HTTP client's cancellation signal, so its disconnect could fail another account's request. | The cache owns the provider signal and tracks waiting callers. One caller can cancel independently; the provider is cancelled when the last caller leaves. Late abandoned results cannot overwrite a retry. |
+| JSON `null`, arrays and scalar provider responses became successful empty results. | The provider reader now rejects these shapes with a sanitized HTTP 502 error. A valid empty result object is still accepted. |
+| The logo and three onboarding bitmap assets had unspecified density. | Moved the four unchanged files from `drawable` to `drawable-nodpi`, retaining their resource names and avoiding implicit density scaling. File hashes match their original contents. |
+| Final visual inspection showed 26° on the weather card and 25°C on the outfit badge for the same reading. This additional finding was reported before its fix. | Home and forecast temperature labels now share one rounding function, including highs/lows. Missing or non-finite temperatures display a dash. |
+
+| Executed check | Result |
+|---|---|
+| `./gradlew :app:assembleDebug :app:assembleDebugAndroidTest :app:testDebugUnitTest :app:lintDebug :app:assembleRelease --max-workers=2 --console=plain` | Passed; **38 JVM tests**, 0 failures/errors/skips. Debug and unsigned release APKs built. |
+| Android lint | **0 errors / 31 warnings**. The four bitmap warnings are resolved. Remaining warnings concern dependency/toolchain updates, target SDK, a redundant resource qualifier and the existing checked `SharedPreferences.commit` call. |
+| `npm --prefix backend test` | Passed; **23 tests**, including malformed response validation, cancellation isolation, abandoned-request retry and an actual two-client HTTP disconnect regression. |
+| Backend regression tests against a temporary copy of the original staged source | Both targeted tests failed as expected: invalid JSON shapes were accepted, and the first HTTP client's disconnect aborted the shared provider. The same tests pass with the fixes. |
+| `npm --prefix backend run test:rules` | Passed; **7 tests** against a local Firestore emulator. Expected denied writes are asserted by the tests. |
+| Selected instrumentation on `Medium_Phone`, installed with `adb install -r` | Passed; **14 tests**, 0 failures. Four image tests, scanner entry/setup/system Back/camera capture, five shopping UI tests and local outfit account isolation. App data was not cleared and APKs were not uninstalled. |
+| `git diff --check` | Passed. |
+
+The device selection was `ImageProcessorTest`, `OutfitAccountIsolationTest`, `ShoppingUiTest`, and these `ScannerUiTest` methods: `scannerOffersRealCameraAndGalleryWithoutUploadingAnything`, `missingConfigurationHasNoDemoLoginBypass`, `systemBackClearsThePhotoAndExitsScanner`, `zCameraPermissionAndPreviewCaptureProduceSanitizedPhoto`.
+
+Live Gemini generation, Firebase Console App Check registration and paid shopping-provider calls were not performed in this review. The earlier attestation investigation below remains the last recorded live-service result. Dependency and target-SDK migrations were not needed to resolve the verified defects. Existing staged work and prior documentation were preserved.
+
+## AI analysis investigation — 2026-12-03
+
+**Status: client changes built and tested; successful live outfit analysis remains unverified. Firebase still rejects this emulator's App Check attestation.**
+
+The actual captured Logcat exception was `com.google.firebase.FirebaseException: Error returned from API. code: 403 body: App attestation failed.`, from the debug App Check provider, with subsequent `Too many attempts.` failures. The AI SDK's App Check header provider logged the attestation error and continued with a placeholder token; the app then replaced the AI exception with a generic error. Camera capture and preview had already succeeded. Firebase authentication logs showed a signed-in user; successful authentication does not imply successful App Check verification.
+
+A fresh request to Google's documented `projects.apps.exchangeDebugToken` endpoint at **2026-12-03 14:38 UTC**, using the same locally captured emulator secret, the existing Firebase client configuration, package name and built APK signing certificate, returned **HTTP 403 / PERMISSION_DENIED / App attestation failed**. No token, API key or photo was printed or committed. This confirms a current attestation rejection, not merely an old Logcat error. It does not establish whether any later generation/quota issue also exists.
+
+Configuration review found:
+
+- Project `fitme-145d1`, app ID `1:439952206763:android:489fb809e621044c17c0ee`, and package `com.fitme.app` match the local client configuration.
+- The existing debug provider is installed before Firebase services are used. Release uses Play Integrity. No provider, enforcement setting, Firebase configuration, dependency version or model was changed.
+- `gemini-3.8-flash` is still in the [supported model list](https://firebase.google.com/docs/ai-logic/models); image input and the configured low thinking level are supported. The image pipeline already bounds resolution/size and removes EXIF metadata. Internet and camera permissions are present. The HTTP response demonstrates connectivity to App Check.
+- There is no signed-in Firebase CLI administrator, so the required Console registration could not be performed from this workspace. Project-specific Gemini access and quota cannot be verified until attestation succeeds.
+
+Changes in this pass:
+
+| File | Change |
+|---|---|
+| `app/src/main/java/com/fitme/app/data/scanner/AiStyleRepository.kt` | Await valid App Check verification before decoding/uploading a photo; preserve cancellation, the existing prompt/schema/model, and original response-validation causes; log safe failure phases in debug builds. |
+| `app/src/main/java/com/fitme/app/data/scanner/AiRequestAccess.kt` | Fail before the photo request when token retrieval fails or returns an empty token; keep generation failures separate from attestation failures. |
+| `app/src/main/java/com/fitme/app/data/scanner/AiFailure.kt` | Distinguish attestation rejection/backoff, network, timeout, quota, model/configuration/access, blocked photos and unreadable responses. Debug diagnostics contain fixed labels and exception types only. |
+| `app/src/main/java/com/fitme/app/data/repository/OperationError.kt` | Use specific AI messages and retain exception causes; release messages omit development-token instructions. |
+| `app/src/main/java/com/fitme/app/ui/viewmodel/ScannerViewModel.kt` | Show verification and analysis progress in the existing loading UI. |
+| `app/src/test/java/com/fitme/app/data/scanner/AiRequestAccessTest.kt` | Six tests cover rejection, empty tokens, successful gating, cancellation, deadlines and preservation of request errors. |
+| `app/src/test/java/com/fitme/app/data/scanner/AiFailureTest.java` | Seven tests cover actual SDK exception types, actionable attestation messages, backoff, wrapped network failures and diagnostic privacy. |
+| `app/src/androidTest/java/com/fitme/app/ui/ScannerLiveAiTest.kt` | Add an explicitly enabled live test using a catalog garment as input, the real confirmation UI and actual Gemini results. No canned response or production fallback. Compiled, but not executed successfully in this pass. |
+| `app/src/androidTest/java/com/fitme/app/ui/ScannerUiTest.kt` | Update the setup-screen assertion to the existing `Account setup` wording from the prior branding update. |
+| `README.md`, `VERIFICATION.md` | Record the attestation fix required in Console, safe repeatable testing, executed checks and limitations. |
+
+| Executed check | Result |
+|---|---|
+| `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:assembleDebugAndroidTest --console=plain` | Passed; **38 JVM tests**, 0 failures/errors/skips. Includes 13 new tests. |
+| Selected `:app:connectedDebugAndroidTest` on `Medium_Phone` | Passed; **9 tests**, 0 failures/skips: two image-processing tests, camera capture, account setup, and five shopping UI tests. |
+| `./gradlew :app:assembleRelease :app:lintDebug --max-workers=1 --console=plain` | Passed. First packaging attempt ran out of disk space; the sequential retry passed. Lint: **0 errors / 35 warnings**, none in the changed AI implementation files. Release APK is unsigned. |
+| APK inspection | `DebugAppCheckProviderFactory` is absent from release DEX and present in debug DEX; Play Integrity remains in release. |
+| Fresh App Check token exchange | **Rejected**, HTTP 403. The emulator secret matched the private registration file before the connected tests finished. |
+| Opt-in live UI/Gemini test | **Not verified.** The connected-test runner removed the installed APKs after its run, so the first standalone invocation could not start instrumentation. The saved `default_boot` snapshot restore command completed, but after shutdown the AVD refused to restart for insufficient disk space (about 400 MiB free). No new successful model response is claimed. |
+| `git diff --check` | Passed. |
+
+Selected connected command (the Gradle runner can uninstall the test and target APKs afterward; use a disposable AVD or the manual `adb install -r`/instrumentation flow in README to retain an existing login):
+
+```sh
+./gradlew :app:connectedDebugAndroidTest \
+  '-Pandroid.testInstrumentationRunnerArguments.class=com.fitme.app.data.scanner.ImageProcessorTest,com.fitme.app.ui.ScannerUiTest#zCameraPermissionAndPreviewCaptureProduceSanitizedPhoto,com.fitme.app.ui.ScannerUiTest#missingConfigurationHasNoDemoLoginBypass,com.fitme.app.ui.ShoppingUiTest' \
+  --console=plain
+```
+
+To complete verification, register this installation's private debug token under **Firebase Console → fitme-145d1 → App Check → Apps → com.fitme.app → Manage debug tokens**, keeping enforcement enabled. Free enough host disk space to restart the AVD, install the built debug APK without clearing data, check that the current SDK secret matches the registration, and run the opt-in live test documented in README. If the device generated a new secret, register that current value instead. Then verify a real captured outfit and the resulting item/recommendation links. No admin action, Play Integrity attestation or successful live Gemini generation was performed by this pass.
+
+The optional shopping proxy remains unconfigured. Marketplace search links are implemented and tested; live retailer product listings and visual shopping still require the existing separate backend setup. Build logs, sanitized App Check probe results and private investigation files are local to `/tmp/fitme-ai-investigation/`; raw SDK logs and the registration secret are private and must not be shared or committed.
 
 ## Shopping integration verification — 2026-11-28
 

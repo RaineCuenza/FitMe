@@ -28,10 +28,12 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.fitme.app.data.local.ClothingItemEntity
 import com.fitme.app.domain.recommendation.OutfitRecommender
+import com.fitme.app.domain.recommendation.WeatherSituation
+import com.fitme.app.ui.scanner.ShopeeButton
+import com.fitme.app.ui.scanner.ShopeeSearch
 import com.fitme.app.domain.recommendation.OutfitSuggestion
 import com.fitme.app.ui.components.FitMeLogo
 import com.fitme.app.ui.viewmodel.CatalogViewModel
-import com.fitme.app.ui.viewmodel.OutfitViewModel
 import com.fitme.app.ui.viewmodel.SettingsViewModel
 import com.fitme.app.ui.viewmodel.WeatherUiState
 import com.fitme.app.ui.viewmodel.WeatherViewModel
@@ -41,19 +43,16 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlinx.coroutines.flow.map
 
+private fun formatTemperature(value: Double?): String =
+    value?.takeIf { it.isFinite() }?.let { String.format(Locale.US, "%.0f", it) } ?: "–"
+
 @Composable fun FitHome(
-    settings: SettingsViewModel, weatherVM: WeatherViewModel, outfits: OutfitViewModel,
+    settings: SettingsViewModel, weatherVM: WeatherViewModel, suggestion: OutfitSuggestion?, situation: WeatherSituation?,
     onLocation: () -> Unit, onForecast: () -> Unit, onExplore: () -> Unit,
     onBuilder: () -> Unit, onRecommendation: () -> Unit, onSaved: () -> Unit, onScanner: () -> Unit, onCategory: (String) -> Unit
 ) {
     val prefs by settings.preferences.collectAsStateWithLifecycle()
     val weather by weatherVM.weather.collectAsStateWithLifecycle()
-    val catalog by outfits.catalog.collectAsStateWithLifecycle()
-    val situation = remember(weather) { (weather as? WeatherUiState.Ready)?.let { OutfitRecommender.describe(it.weather) } }
-    val suggestions = remember(catalog, situation, prefs.occasion, prefs.styles) {
-        if(situation != null) OutfitRecommender.suggest(catalog, situation, prefs.occasion, prefs.styles) else emptyList()
-    }
-    val suggestion = suggestions.firstOrNull()
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal=18.dp, vertical=19.dp),
         verticalArrangement=Arrangement.spacedBy(16.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment=Alignment.CenterVertically, horizontalArrangement=Arrangement.SpaceBetween) {
@@ -76,7 +75,7 @@ import kotlinx.coroutines.flow.map
                 Column(Modifier.weight(1f)) {
                     when(val w=weather) {
                         is WeatherUiState.Ready -> {
-                            Text(String.format(Locale.US,"%.0f°",w.weather.current?.temperature ?:0.0),fontFamily=FontFamily.Serif,fontSize=29.sp)
+                            Text("${formatTemperature(w.weather.current?.temperature)}°",fontFamily=FontFamily.Serif,fontSize=29.sp)
                             Text(situation?.label ?: "Current conditions",fontSize=11.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                         WeatherUiState.Loading -> { Text("Checking weather…",fontSize=13.sp); LinearProgressIndicator(Modifier.width(92.dp)) }
@@ -86,8 +85,8 @@ import kotlinx.coroutines.flow.map
                 Column(horizontalAlignment=Alignment.End) {
                     val daily=(weather as? WeatherUiState.Ready)?.weather?.daily
                     if(daily!=null) {
-                        Text("H ${daily.maximum.firstOrNull()?.toInt() ?: "–"}° · L ${daily.minimum.firstOrNull()?.toInt() ?: "–"}°",fontSize=11.sp)
-                        Text("${daily.rainProbability.firstOrNull() ?: 0}% rain",fontSize=11.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("H ${formatTemperature(daily.maximum.firstOrNull())}° · L ${formatTemperature(daily.minimum.firstOrNull())}°",fontSize=11.sp)
+                        Text(daily.rainProbability.firstOrNull()?.let { "$it% rain" } ?: "Rain forecast unavailable",fontSize=11.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
                 Icon(Icons.AutoMirrored.Outlined.ArrowForward,null,modifier=Modifier.size(18.dp))
@@ -97,8 +96,8 @@ import kotlinx.coroutines.flow.map
             Row(Modifier.fillMaxWidth().padding(20.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Icon(Icons.Outlined.CameraAlt, null, Modifier.size(32.dp), tint = MaterialTheme.colorScheme.primary)
                 Column(Modifier.weight(1f)) {
-                    Text("AI Style Scanner", style = MaterialTheme.typography.titleLarge)
-                    Text("Scan a look. Find your next favorite.", style = MaterialTheme.typography.bodySmall)
+                    Text("Outfit scanner", style = MaterialTheme.typography.titleLarge)
+                    Text("Photograph your outfit for personalized styling.", style = MaterialTheme.typography.bodySmall)
                 }
                 Icon(Icons.AutoMirrored.Outlined.ArrowForward, null)
             }
@@ -108,12 +107,12 @@ import kotlinx.coroutines.flow.map
             if(suggestion!=null) {
                 FitLookComposition(suggestion.items,Modifier.fillMaxSize())
                 Surface(Modifier.align(Alignment.TopStart).padding(14.dp),shape=CircleShape,color=MaterialTheme.colorScheme.surface) {
-                    Text("Made for ${situation?.temperature?.toInt() ?: "–"}°C",Modifier.padding(horizontal=13.dp, vertical=8.dp),fontSize=11.sp)
+                    Text(if (situation != null) "Made for ${formatTemperature(situation.temperature)}°C" else suggestion.occasion,Modifier.padding(horizontal=13.dp, vertical=8.dp),fontSize=11.sp)
                 }
                 Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(MaterialTheme.colorScheme.surface.copy(alpha=.96f),RoundedCornerShape(20.dp)).padding(16.dp),
                     verticalArrangement=Arrangement.spacedBy(7.dp)) {
                     Text(prefs.styles.uppercase(), fontSize=10.sp,letterSpacing=1.sp,color=MaterialTheme.colorScheme.primary)
-                    Text("Your weather-ready look",fontFamily=FontFamily.Serif,fontSize=25.sp)
+                    Text("Your recommended look",fontFamily=FontFamily.Serif,fontSize=25.sp)
                     Text(suggestion.items.joinToString(" · "){it.name},maxLines=1,overflow=TextOverflow.Ellipsis,fontSize=11.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)
                     FitPrimaryButton("View outfit",Modifier.fillMaxWidth()) { onRecommendation() }
                 }
@@ -121,8 +120,8 @@ import kotlinx.coroutines.flow.map
                 Column(Modifier.fillMaxSize().padding(20.dp),verticalArrangement=Arrangement.Center,horizontalAlignment=Alignment.CenterHorizontally) {
                     Icon(Icons.Outlined.Checkroom,null,Modifier.size(46.dp),tint=MaterialTheme.colorScheme.primary)
                     Spacer(Modifier.height(10.dp))
-                    Text("Your look is on its way",fontFamily=FontFamily.Serif,fontSize=23.sp)
-                    Text("Add outfits anytime, or browse the clothing collection while weather loads.",textAlign=TextAlign.Center,fontSize=12.sp)
+                    Text("No complete look available",fontFamily=FontFamily.Serif,fontSize=23.sp)
+                    Text("Explore catalog pieces for another combination.",textAlign=TextAlign.Center,fontSize=12.sp)
                     Spacer(Modifier.height(12.dp))
                     FitPrimaryButton("Explore clothing",onClick=onExplore)
                 }
@@ -175,7 +174,7 @@ import kotlinx.coroutines.flow.map
                     Row(Modifier.fillMaxWidth().padding(25.dp),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically) {
                         Column {
                             Text(LocalDate.now().format(DateTimeFormatter.ofPattern("EEEE, d MMMM")),fontSize=12.sp)
-                            Text("${c?.temperature?.toInt() ?: "–"}°",fontFamily=FontFamily.Serif,fontSize=66.sp)
+                            Text("${formatTemperature(c?.temperature)}°",fontFamily=FontFamily.Serif,fontSize=66.sp)
                             Text(sit?.label ?: "Current forecast",fontSize=14.sp)
                         }
                         Icon(if(sit?.rainExpected==true) Icons.Outlined.Grain else Icons.Outlined.WbCloudy,null,
@@ -194,8 +193,8 @@ import kotlinx.coroutines.flow.map
                     Row(Modifier.fillMaxWidth().padding(vertical=11.dp),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically) {
                         Text(if(index==0) "Today" else date,fontSize=13.sp)
                         Icon(if((daily.rainProbability.getOrNull(index) ?:0)>50) Icons.Outlined.Grain else Icons.Outlined.WbSunny,null,tint=MaterialTheme.colorScheme.primary)
-                        Text("${daily.maximum.getOrNull(index)?.toInt() ?: "–"}°",fontWeight=FontWeight.Bold)
-                        Text("${daily.minimum.getOrNull(index)?.toInt() ?: "–"}°",color=MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("${formatTemperature(daily.maximum.getOrNull(index))}°",fontWeight=FontWeight.Bold)
+                        Text("${formatTemperature(daily.minimum.getOrNull(index))}°",color=MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     HorizontalDivider(color=MaterialTheme.colorScheme.outlineVariant)
                 } }
@@ -290,6 +289,7 @@ import kotlinx.coroutines.flow.map
                 }
                 Text("An easy-to-style piece from FitMe's curated clothing collection. Pair it with other essentials to create a look.",fontSize=13.sp,lineHeight=20.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)
                 HorizontalDivider()
+                ShopeeButton(ShopeeSearch.keywords(item))
                 listOf("Color" to item.color,"Style" to item.style,"Best for" to item.weatherConditions.joinToString(", "),"Occasions" to item.occasions.joinToString(", ")).forEach { (name,value)->
                     Row(Modifier.fillMaxWidth().padding(vertical=6.dp),horizontalArrangement=Arrangement.SpaceBetween){
                         Text(name,fontSize=12.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)
@@ -309,11 +309,11 @@ import kotlinx.coroutines.flow.map
     }
 }
 
-@Composable fun FitSuggestionDetails(suggestion:OutfitSuggestion?, onBack:()->Unit,onSave:()->Unit,onBuilder:()->Unit) {
-    if(suggestion==null){FitEmpty("Weather recommendation unavailable","Return to Home when the weather has loaded.");return}
+@Composable fun FitSuggestionDetails(suggestion:OutfitSuggestion?, onBack:()->Unit,onSave:()->Unit,onBuilder:()->Unit,onItem:(Long)->Unit) {
+    if(suggestion==null){FitEmpty("No complete outfit","Explore the catalog or change your occasion.",onBack,"Go back");return}
     Column(Modifier.fillMaxSize()) {
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(18.dp),verticalArrangement=Arrangement.spacedBy(13.dp)) {
-            FitPageHeader("Recommended look","Weather-ready outfit",onBack)
+            FitPageHeader("Recommended look",suggestion.occasion,onBack)
             FitLookComposition(suggestion.items,Modifier.fillMaxWidth().height(320.dp))
             Text("YOUR DAILY EDIT",fontSize=11.sp,color=MaterialTheme.colorScheme.primary,fontWeight=FontWeight.Bold)
             Text("Ready for the day",fontFamily=FontFamily.Serif,fontSize=31.sp)
@@ -325,7 +325,7 @@ import kotlinx.coroutines.flow.map
                 }
             }
             FitSection("${suggestion.items.size} pieces")
-            suggestion.items.forEach { item -> FitPieceRow(item,onClick=onBuilder) }
+            suggestion.items.forEach { item -> FitPieceRow(item,onClick={onItem(item.id)}) }
         }
         Row(Modifier.fillMaxWidth().padding(14.dp),horizontalArrangement=Arrangement.spacedBy(10.dp)) {
             OutlinedButton(onClick=onBuilder,modifier=Modifier.weight(1f)){Text("Customize")}

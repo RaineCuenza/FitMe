@@ -63,6 +63,31 @@ A photo is decoded at bounded resolution, oriented correctly and re-encoded with
 
 Temporary photos are cleared on replacement, explicit scanner exit/new scan, logout, account-scope destruction and the next app process start. Unsaved scans do not survive process death. Saved history contains analysis and bounded product snapshots. Keyword searches work from history; reselect and rescan an image to perform photo-based visual matching. Provider retention is separate from FitMe history deletion. Gemini free-tier submissions may be used to improve Google's products, as disclosed in the consent screen and [service terms](https://ai.google.dev/gemini-api/terms).
 
+### Emulator analysis fails with App Check HTTP 403
+
+The 2026-12-03 investigation found `FirebaseException: Error returned from API. code: 403 body: App attestation failed.`, followed by `Too many attempts.` The emulator's debug attestation was rejected before analysis could succeed. Successful sign-in or camera capture does not establish AI access. The configured `gemini-3.8-flash` remains a supported image-capable model; changing models or adding a Gemini API key does not fix this attestation failure.
+
+1. Run the **debug** build. In local Android Studio Logcat, filter for `DebugAppCheckProvider` to obtain this installation's debug token. Keep the value private; never put it in Kotlin, Gradle, resources, source control, or a shared log.
+2. In Firebase Console, select **fitme-145d1 → App Check → Apps → com.fitme.app → Manage debug tokens**, and register that exact value for this Android app. A token registered under another project/app does not verify this installation. Keep App Check enforcement enabled. See the [official debug-provider setup](https://firebase.google.com/docs/app-check/android/debug-provider).
+3. Stop and reopen FitMe after registration, keeping app data intact. Wait if verification is temporarily throttled. Clearing app data or reinstalling can generate a different token that needs registration again.
+4. Sign in with a verified account, capture or select an outfit, give consent, and confirm analysis. Expect **Verifying secure AI access**, then **Analyzing colors, pieces and styling**, followed by real items and recommendations. Check marketplace search links for the detected items.
+
+The app now awaits `FirebaseAppCheck.getAppCheckToken(false)` before decoding/uploading the image. It uses the SDK's cached token and preserves the existing debug/Play Integrity providers. Verification errors do not send a photo or manufacture results. Debug Logcat tag `FitMeAI` reports the failing phase, error category, and exception types without logging provider messages, tokens, photos, preferences, or responses. Network errors, throttling, model availability, access denial and quota errors have separate messages. Release messages omit development-token instructions.
+
+After console registration, an opt-in test can exercise the actual confirmation UI, image preparation, Gemini response validation and marketplace buttons. It sends the existing green-shirt catalog image to the live service, uses the currently signed-in verified account, and may consume provider quota; ordinary test runs skip it. Install without clearing app data:
+
+```sh
+./gradlew :app:assembleDebug :app:assembleDebugAndroidTest --console=plain
+adb install -r app/build/outputs/apk/debug/app-debug.apk
+adb install -r app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+adb shell am instrument -w \
+  -e class com.fitme.app.ui.ScannerLiveAiTest \
+  -e liveAiVerification true \
+  com.fitme.app.test/androidx.test.runner.AndroidJUnitRunner
+```
+
+An App Check failure must be resolved before project-specific model access and AI quota can be verified. If verification succeeds but generation fails, use the reported phase/category to check **Firebase AI Logic → Gemini Developer API** setup, the selected model, API restrictions, and quotas. Do not disable App Check or substitute example responses. The optional product-listing proxy is configured separately below; normal marketplace search links need no shopping API key.
+
 ## Shopping recommendations and manual provider setup
 
 The scanner keeps the existing camera and image upload flow. Gemini returns visible pieces with category, color, pattern, style, fit, silhouette, description, evidence-backed brands, optional regions and search keywords. `styleTags` label the outfit; each styling suggestion may include separate keywords for a complementary item. Gemini never supplies merchant names, product URLs, prices or reviews.

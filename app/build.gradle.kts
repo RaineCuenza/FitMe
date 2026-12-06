@@ -1,5 +1,3 @@
-import java.util.Properties
-
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -8,14 +6,8 @@ plugins {
     id("org.jetbrains.kotlin.plugin.serialization")
 }
 
-// An unconfigured checkout builds, but account/AI screens explicitly require setup.
+// An unconfigured checkout builds, but account screens explicitly require setup.
 if (file("google-services.json").exists()) apply(plugin = "com.google.gms.google-services")
-val fitmeConfig = Properties().apply {
-    rootProject.file("local.properties").takeIf { it.exists() }?.inputStream()?.use { load(it) }
-}
-fun configString(key: String, fallback: String = ""): String =
-    fitmeConfig.getProperty(key, fallback).replace("\\", "\\\\").replace("\"", "\\\"")
-
 ksp {
     arg("room.schemaLocation", "$projectDir/schemas")
 }
@@ -32,8 +24,6 @@ android {
         versionName = "1.0.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        buildConfigField("String", "GEMINI_MODEL", "\"${configString("fitme.geminiModel", "gemini-3.8-flash")}\"")
-        buildConfigField("String", "SHOPPING_PROXY_URL", "\"${configString("fitme.shoppingProxyUrl")}\"")
     }
 
     buildTypes {
@@ -52,6 +42,8 @@ android {
     }
     buildFeatures { compose = true; buildConfig = true }
     sourceSets.getByName("androidTest").assets.srcDir("$projectDir/schemas")
+
+    androidResources { noCompress += "tflite" }
 
     packaging {
         resources.excludes += "/META-INF/{AL2.0,LGPL2.1}"
@@ -88,7 +80,7 @@ dependencies {
     implementation(platform("com.google.firebase:firebase-bom:34.7.0"))
     implementation("com.google.firebase:firebase-auth")
     implementation("com.google.firebase:firebase-firestore")
-    implementation("com.google.firebase:firebase-ai:18.2.0")
+    implementation("com.google.ai.edge.litert:litert:1.4.2")
     implementation("com.google.firebase:firebase-appcheck-playintegrity")
     debugImplementation("com.google.firebase:firebase-appcheck-debug")
     implementation("androidx.camera:camera-core:1.6.2")

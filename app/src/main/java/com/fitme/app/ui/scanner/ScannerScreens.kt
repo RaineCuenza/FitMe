@@ -1,243 +1,270 @@
 package com.fitme.app.ui.scanner
 
-import android.graphics.BitmapFactory
-import androidx.core.graphics.toColorInt
-import androidx.compose.ui.platform.LocalClipboardManager
-import androidx.compose.ui.text.AnnotatedString
-import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.BackHandler
-import androidx.activity.result.PickVisualMediaRequest
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.*
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
+import com.fitme.app.data.local.ClothingItemEntity
+import com.fitme.app.domain.recommendation.*
 import com.fitme.app.domain.scanner.*
-import com.fitme.app.ui.viewmodel.ScannerViewModel
-import com.fitme.app.ui.wireframe.FitPageHeader
+import com.fitme.app.ui.viewmodel.*
+import com.fitme.app.ui.wireframe.*
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import java.io.File
 import java.text.DateFormat
 import java.util.Date
+import kotlin.math.roundToInt
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun ScannerScreen(vm: ScannerViewModel, onBack: () -> Unit, onCamera: () -> Unit, onHistory: () -> Unit, onFavorites: () -> Unit) {
+fun ScannerScreen(vm: ScannerViewModel, catalog: List<ClothingItemEntity>, weather: WeatherSituation?, occasion: String,
+                  styles: String, onBack: () -> Unit, onHistory: () -> Unit, onFavorites: () -> Unit,
+                  onAdd: (ClothingItemEntity) -> Unit, onBuild: (OutfitSuggestion) -> Unit, onSave: (OutfitSuggestion) -> Unit) {
     val state by vm.state.collectAsStateWithLifecycle()
-    var consent by rememberSaveable(state.photo?.path) { mutableStateOf(false) }
-    var crop by remember { mutableStateOf(false) }
-    var visualItem by remember { mutableStateOf<DetectedClothingItem?>(null) }
-    val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri -> uri?.let { vm.acceptPhoto(it) } }
-    val context = LocalContext.current
-    val clipboard = LocalClipboardManager.current
-    fun open(url: String) = openShoppingLink(context, url, vm::showError)
-    val exitScanner = { vm.newScan(); onBack() }
-    BackHandler(onBack = exitScanner)
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        item { FitPageHeader("AI Style Scanner", onBack = exitScanner) }
-        item {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = onHistory, enabled = !state.busy) { Icon(Icons.Outlined.History, null); Text(" History") }
-                OutlinedButton(onClick = onFavorites, enabled = !state.busy) { Icon(Icons.Outlined.FavoriteBorder, null); Text(" Saved products") }
-            }
+    val exit = { vm.newScan(); onBack() }
+    BackHandler { if (state.busy) vm.cancel() else exit() }
+    if (state.busy) {
+        Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.Center,
+            horizontalAlignment = Alignment.CenterHorizontally) {
+            CircularProgressIndicator()
+            Text(state.activity, Modifier.padding(16.dp))
+            TextButton(onClick = vm::cancel) { Text("Cancel") }
         }
-        if (state.photo == null && state.record == null) {
+        return
+    }
+    if (state.step == ScanStep.CAMERA) {
+        Column(Modifier.fillMaxSize()) {
+            state.error?.let { Text(it, Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.error) }
+            CameraScreen(vm, exit, onHistory, onFavorites)
+        }
+        return
+    }
+    if (state.step == ScanStep.ARCHIVE) {
+        val record = state.record ?: return
+        ArchivedScan(record, state, vm, exit)
+        return
+    }
+    var editing by remember(state.photo, state.step) { mutableStateOf<String?>(null) }
+    key(state.step) {
+        var advice by remember(catalog, weather, occasion, styles, state.pieces) { mutableStateOf<OutfitAdvice?>(null) }
+        if (state.step == ScanStep.RESULTS) LaunchedEffect(catalog, weather, occasion, styles, state.pieces) {
+            advice = withContext(Dispatchers.Default) { OutfitRecommender.recommend(catalog, weather, occasion, styles, state.pieces) }
+        }
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             item {
-                Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)) {
-                    Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Icon(Icons.Outlined.AutoAwesome, null, Modifier.size(40.dp))
-                        Text("Discover the details in your look", style = MaterialTheme.typography.headlineMedium)
-                        Text("Capture your outfit in good light. Include shoes and accessories for more useful styling suggestions.")
-                        Button(onClick = onCamera, enabled = !state.busy, modifier = Modifier.fillMaxWidth()) { Text("Take a photo") }
-                        OutlinedButton(onClick = { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }, enabled = !state.busy, modifier = Modifier.fillMaxWidth()) { Text("Choose from gallery") }
-                    }
-                }
+                FitPageHeader(when (state.step) {
+                    ScanStep.PREVIEW -> "Preview photo"
+                    ScanStep.REVIEW -> "Review clothing"
+                    else -> "Scanned outfit"
+                }, onBack = exit)
             }
-            item { Text("You choose when to send a photo. FitMe removes image metadata and keeps photos in temporary app storage. Saved history contains analysis and shopping details, not photos.", style = MaterialTheme.typography.bodyMedium) }
-        }
-        state.photo?.let { photo ->
-            item { Text(if (state.record == null) "Review your outfit photo" else "Outfit Analysis", style = MaterialTheme.typography.headlineMedium) }
-            item { AsyncImage(photo, "Selected outfit photo", Modifier.fillMaxWidth().heightIn(max = 440.dp).aspectRatio(.8f).clip(RoundedCornerShape(24.dp)), contentScale = ContentScale.Fit) }
-            if (state.record == null && !state.busy) {
-                item {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedButton(onClick = { crop = true }) { Text("Crop photo") }
-                        TextButton(onClick = vm::newScan) { Text("Retake / replace") }
-                    }
+            item { state.photo?.let { OutfitPhoto(it, state.pieces) } }
+            state.error?.let { item { Text(it, color = MaterialTheme.colorScheme.error) } }
+            state.notice?.let { item { Text(it, color = MaterialTheme.colorScheme.primary) } }
+            if (state.step == ScanStep.PREVIEW) {
+                item { Text("Check that the clothes and shoes are visible. Your photo is analyzed on this device.") }
+                item { FitPrimaryButton("Analyze Outfit", Modifier.fillMaxWidth(), onClick = vm::analyze) }
+                item { OutlinedButton(onClick = vm::newScan, modifier = Modifier.fillMaxWidth()) { Text("Retake Photo") } }
+            } else {
+                state.warning?.let { item { Surface(color = MaterialTheme.colorScheme.tertiaryContainer, shape = RoundedCornerShape(14.dp)) {
+                    Text(it, Modifier.padding(14.dp))
+                } } }
+                if (state.step == ScanStep.REVIEW) {
+                    item { Text(if (state.pieces.isEmpty()) "No clothing was identified. Add an item manually or try a closer photo."
+                        else "Review each item. Confirm uncertain types, or choose a more specific name and color.") }
                 }
-                item {
-                    Card {
-                        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text("Before you analyze", style = MaterialTheme.typography.titleMedium)
-                            Text("This photo and your style preferences will be sent to Google's Gemini service through Firebase AI Logic. When shopping is connected, detected clothing search terms also go to SerpApi for similar products. Free-tier submissions may be used to improve Google's products. Avoid including private details or other people. Provider retention follows its terms; deleting FitMe history does not delete provider records.")
-                            TextButton(onClick = { open("https://ai.google.dev/gemini-api/terms") }) { Text("Read Gemini service terms") }
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Checkbox(consent, { consent = it })
-                                Text("I consent to sending this photo for AI analysis.", modifier = Modifier.weight(1f))
+                items(state.pieces, key = { it.id }) { piece ->
+                    PieceCard(piece, state.pieces.indexOf(piece) + 1, state.step == ScanStep.REVIEW,
+                        onEdit = { editing = piece.id }, onRemove = { vm.remove(piece.id) },
+                        onSaveSearch = { vm.favoriteSearch(piece.name, ShopeeSearch.uri(piece.searchTerms).toString()) })
+                }
+                if (state.step == ScanStep.REVIEW) {
+                    item { OutlinedButton(onClick = { editing = "" }, enabled = state.pieces.size < 20) { Text("Add clothing manually") } }
+                    item { Button(onClick = vm::finishReview, enabled = state.pieces.isNotEmpty() && state.pieces.none { it.needsConfirmation },
+                        modifier = Modifier.fillMaxWidth()) { Text("View recommendations") } }
+                } else {
+                    item { OutlinedButton(onClick = vm::review) { Text("Edit detected clothing") } }
+                    item { FitSection("Outfit assessment") }
+                    val result = advice
+                    if (result == null) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
+                    else {
+                        item { Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)) {
+                            Text(result.assessment, Modifier.fillMaxWidth().padding(16.dp))
+                        } }
+                        item { FitSection("Recommended for you") }
+                        if (result.outfit == null) item { Text("The catalog has no complete outfit for these conditions and occasion.") }
+                        items(result.recommended, key = { "outfit-${it.item.id}" }) { RecommendationCard(it, onAdd) }
+                        result.outfit?.let { outfit -> item {
+                            FitPrimaryButton("Add entire outfit to Builder", Modifier.fillMaxWidth()) { onBuild(outfit) }
+                            TextButton(onClick = { onSave(outfit) }) { Text("Save outfit to Favorites") }
+                        } }
+                        item { FitSection("Similar to your outfit") }
+                        if (result.similar.isEmpty()) item { Text("There are no similar catalog pieces that meet these preferences.") }
+                        items(result.similar, key = { "similar-${it.item.id}" }) { RecommendationCard(it,onAdd) }
+                        item { FitSection("Complete your look") }
+                        if (result.complementary.isEmpty()) item { Text("There are no suitable additions for the reviewed outfit.") }
+                        items(result.complementary, key = { "complete-${it.item.id}" }) { RecommendationCard(it,onAdd) }
+                        item {
+                            Text("Scan history saves the reviewed descriptions to your account. The photo stays on this device.",
+                                style = MaterialTheme.typography.bodySmall)
+                            TextButton(onClick = { vm.saveScan(result, occasion) }, enabled = !state.historySaved) {
+                                Text(if (state.historySaved) "Analysis saved" else "Save outfit analysis")
                             }
                         }
                     }
                 }
-                item { Button(onClick = { vm.analyze(consent) }, enabled = consent, modifier = Modifier.fillMaxWidth()) { Text("Confirm & analyze outfit") } }
-            }
-        }
-        if (state.busy) item {
-            Card {
-                Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    LinearProgressIndicator(Modifier.fillMaxWidth())
-                    Text(state.activity, style = MaterialTheme.typography.titleMedium)
-                    repeat(3) { Box(Modifier.fillMaxWidth(if (it == 2) .65f else 1f).height(18.dp).background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(6.dp))) }
-                    TextButton(onClick = vm::cancel) { Text("Cancel") }
-                }
-            }
-        }
-        state.error?.let { message -> item { Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)) { Text(message, Modifier.padding(16.dp)) } } }
-        state.notice?.let { item { Text(it, color = MaterialTheme.colorScheme.primary) } }
-        state.record?.let { record ->
-            val analysis = record.analysis
-            val savedUrls = state.favorites.map { it.url }.toSet()
-            item {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text(if (analysis.status == AnalysisStatus.OK) "Your style, decoded" else "Let's try another photo", style = MaterialTheme.typography.headlineMedium)
-                    if (state.photo == null) Text("Saved analysis · photos are not retained in history.", style = MaterialTheme.typography.bodySmall)
-                    if (analysis.message.isNotBlank()) Text(analysis.message)
-                    if (analysis.status == AnalysisStatus.OK) {
-                        Text(analysis.aesthetic, style = MaterialTheme.typography.bodyLarge)
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            (analysis.styleTags.ifEmpty { analysis.occasions }).forEach { tag ->
-                                Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.primaryContainer) {
-                                    Text(tag, Modifier.padding(horizontal = 12.dp, vertical = 6.dp), style = MaterialTheme.typography.labelLarge)
-                                }
-                            }
-                        }
-                        Text("AI suggestions may be inaccurate. Review the details before shopping.", style = MaterialTheme.typography.bodySmall)
-                    }
-                }
-            }
-            if (analysis.palette.isNotEmpty()) item {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Detected color palette", style = MaterialTheme.typography.titleMedium)
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        analysis.palette.forEach { color ->
-                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Box(Modifier.size(24.dp).background(Color(color.hex.toColorInt()), CircleShape))
-                                Text(color.name, style = MaterialTheme.typography.bodySmall)
-                            }
-                        }
-                    }
-                }
-            }
-            if (analysis.items.isNotEmpty()) item { Text("Identified pieces", style = MaterialTheme.typography.titleLarge) }
-            items(analysis.items, key = { "item_${it.id}" }) { item ->
-                OutlinedCard {
-                    Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text(item.name, style = MaterialTheme.typography.titleMedium)
-                        Text(listOf(item.color, item.pattern, item.fit, item.silhouette).filter { it.isNotBlank() }.distinct().joinToString(" · "))
-                        Text(item.description, style = MaterialTheme.typography.bodyMedium)
-                        Text("Style: ${item.style}", style = MaterialTheme.typography.bodySmall)
-                        item.brand?.let { Text("Visible brand: $it — ${item.brandEvidence}", style = MaterialTheme.typography.bodySmall) }
-                    }
-                }
-            }
-            if (analysis.items.isNotEmpty()) item {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Shop This Look", style = MaterialTheme.typography.headlineMedium)
-                    Text("Explore similar items for each piece in your outfit. Marketplace searches are always available.")
-                }
-            }
-            items(analysis.items, key = { "shopping_${it.id}" }) { item ->
-                ShoppingItemSection(item, record.shopping.firstOrNull { it.itemId == item.id },
-                    state.shoppingStatus[item.id] ?: com.fitme.app.ui.viewmodel.ItemShoppingState(),
-                    vm.visualSearchConfigured, state.busy, savedUrls,
-                    onSearch = { vm.searchProducts(item, refresh = true) }, onOpen = ::open,
-                    onFavorite = vm::toggleFavorite, onSaveSearch = { vm.favorite(it, item) },
-                    onCopy = { clipboard.setText(AnnotatedString(ShoppingSearch.query(item))) },
-                    onVisualSearch = if (state.photo != null && vm.visualSearchConfigured) ({ visualItem = item }) else null)
-            }
-            if (analysis.recommendations.isNotEmpty()) item {
-                Text("Complete the Look", style = MaterialTheme.typography.headlineMedium)
-                Text("Optional styling ideas and complementary pieces.", style = MaterialTheme.typography.bodyMedium)
-            }
-            items(analysis.recommendations, key = { "advice_${analysis.recommendations.indexOf(it)}" }) { recommendation ->
-                Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)) {
-                    Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(recommendation.title, style = MaterialTheme.typography.titleMedium)
-                        Text(recommendation.advice)
-                        if (recommendation.searchKeywords.isNotEmpty()) {
-                            Text("Search for: ${recommendation.searchKeywords.joinToString(" ")}", style = MaterialTheme.typography.bodySmall)
-                            FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                ShoppingSearch.links(recommendation.searchKeywords.joinToString(" ")).forEach { link ->
-                                    TextButton(onClick = { open(link.url) }) { Text("Search ${link.marketplace.removeSuffix(" Philippines")}") }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-            item {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(onClick = vm::saveScan, enabled = !state.busy && !state.historySaved, modifier = Modifier.fillMaxWidth()) { Text(if (state.historySaved) "Saved to history" else "Save outfit analysis") }
-                    OutlinedButton(onClick = onFavorites, enabled = !state.busy, modifier = Modifier.fillMaxWidth()) { Text("View saved products") }
-                    OutlinedButton(onClick = vm::newScan, enabled = !state.busy, modifier = Modifier.fillMaxWidth()) { Text("Scan another outfit") }
-                }
+                item { OutlinedButton(onClick = vm::newScan, modifier = Modifier.fillMaxWidth()) { Text("Scan Again") } }
             }
         }
     }
-    if (crop && state.photo != null) CropDialog(state.photo!!, null, false, { crop = false }) { region -> crop = false; vm.crop(region) }
-    visualItem?.let { item -> state.photo?.let { photo ->
-        CropDialog(photo, item.region, true, { visualItem = null }) { region -> visualItem = null; vm.visualSearch(item, region, consented = true) }
+    editing?.let { id -> PieceEditor(state.pieces.find { it.id == id }, onDismiss = { editing = null }) { type,color ->
+        vm.edit(id.takeIf(String::isNotEmpty), type, color)
+        editing = null
     } }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable private fun CropDialog(photo: File, initial: BoundingRegion?, external: Boolean, onDismiss: () -> Unit, onConfirm: (BoundingRegion) -> Unit) {
-    var horizontal by remember { mutableStateOf((initial?.left?.toFloat() ?: 0f)..(initial?.right?.toFloat() ?: 1f)) }
-    var vertical by remember { mutableStateOf((initial?.top?.toFloat() ?: 0f)..(initial?.bottom?.toFloat() ?: 1f)) }
-    var consent by remember { mutableStateOf(false) }
-    val aspect = remember(photo) { val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }; BitmapFactory.decodeFile(photo.path, o); o.outWidth.toFloat() / o.outHeight.coerceAtLeast(1) }
-    val region = BoundingRegion(horizontal.start.toDouble(), vertical.start.toDouble(), horizontal.endInclusive.toDouble(), vertical.endInclusive.toDouble())
-    AlertDialog(onDismissRequest = onDismiss, title = { Text(if (external) "Select the clothing item" else "Crop your photo") }, text = {
-        androidx.compose.foundation.lazy.LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            item {
-                Box(Modifier.fillMaxWidth().aspectRatio(aspect.coerceAtLeast(.1f))) {
-                    AsyncImage(photo, "Crop preview", Modifier.fillMaxSize(), contentScale = ContentScale.FillBounds)
-                    Canvas(Modifier.fillMaxSize()) {
-                        drawRect(Color(0xFF00E5C7), Offset(horizontal.start * size.width, vertical.start * size.height),
-                            Size((horizontal.endInclusive-horizontal.start) * size.width, (vertical.endInclusive-vertical.start) * size.height), style = Stroke(3.dp.toPx()))
-                    }
-                }
+@Composable
+private fun OutfitPhoto(file: File, pieces: List<ScanPiece>) {
+    var imageSize by remember(file) { mutableStateOf(Size.Zero) }
+    Box(Modifier.fillMaxWidth().height(278.dp).clip(RoundedCornerShape(18.dp)).background(MaterialTheme.colorScheme.surfaceVariant)) {
+        AsyncImage(file, "Selected outfit", Modifier.fillMaxSize(), contentScale = ContentScale.Fit,
+            onSuccess = { imageSize = it.painter.intrinsicSize })
+        val accent = MaterialTheme.colorScheme.primary
+        Canvas(Modifier.fillMaxSize()) {
+            if (imageSize.width <= 0 || imageSize.height <= 0) return@Canvas
+            val scale = minOf(size.width/imageSize.width, size.height/imageSize.height)
+            val w = imageSize.width*scale
+            val h = imageSize.height*scale
+            val dx = (size.width-w)/2
+            val dy = (size.height-h)/2
+            val label = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+                color = android.graphics.Color.WHITE; textSize = 12.dp.toPx(); isFakeBoldText = true
+                setShadowLayer(3f, 0f, 1f, android.graphics.Color.BLACK)
             }
-            item { Text("Left and right edges"); RangeSlider(horizontal, { horizontal = it }, valueRange = 0f..1f) }
-            item { Text("Top and bottom edges"); RangeSlider(vertical, { vertical = it }, valueRange = 0f..1f) }
-            if (external) item {
-                Text("Only this crop will be sent through FitMe's secure proxy to SerpApi and Google Lens. SerpApi's upload reference expires after 10 minutes; provider logs may be retained under their policies. Results may include links and images from other stores.")
-                Row(verticalAlignment = Alignment.CenterVertically) { Checkbox(consent, { consent = it }); Text("I consent to visual product search.", Modifier.weight(1f)) }
+            pieces.forEachIndexed { index, piece -> piece.region?.let { b ->
+                val start = Offset(dx+b.left.toFloat()*w, dy+b.top.toFloat()*h)
+                drawRect(accent,start,Size((b.right-b.left).toFloat()*w,(b.bottom-b.top).toFloat()*h),style = Stroke(2.dp.toPx()))
+                drawContext.canvas.nativeCanvas.drawText((index+1).toString(),start.x+2.dp.toPx(),start.y+13.dp.toPx(),label)
+            } }
+        }
+    }
+}
+
+@Composable
+private fun PieceCard(piece: ScanPiece, number: Int, review: Boolean, onEdit: () -> Unit, onRemove: () -> Unit, onSaveSearch: () -> Unit) {
+    OutlinedCard(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            val title = if (piece.needsConfirmation) "Possible ${piece.name.lowercase()}" else piece.name
+            Text("$number · $title", style = MaterialTheme.typography.titleMedium)
+            Text(listOfNotNull(piece.type.slot, when (piece.source) {
+                PieceSource.MANUAL -> "Added manually"
+                PieceSource.CONFIRMED -> "Confirmed by you"
+                PieceSource.MODEL -> piece.score?.let { "Model score ${(it * 100).roundToInt()}%" }
+            }).joinToString(" · "), style = MaterialTheme.typography.bodySmall)
+            if (piece.needsConfirmation) Text("Category needs confirmation", color = MaterialTheme.colorScheme.error)
+            if (review) Row {
+                TextButton(onClick = onEdit) { Text(if (piece.needsConfirmation) "Confirm or correct" else "Edit") }
+                TextButton(onClick = onRemove) { Text("Remove") }
+            } else {
+                ShopeeButton(piece.searchTerms)
+                TextButton(onClick = onSaveSearch) { Text("Save shopping search") }
             }
         }
-    }, confirmButton = { TextButton(onClick = { onConfirm(region) }, enabled = region.valid() && (!external || consent)) { Text(if (external) "Search this crop" else "Apply crop") } }, dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } })
+    }
+}
+
+@Composable
+private fun PieceEditor(piece: ScanPiece?, onDismiss: () -> Unit, onSave: (GarmentType, String?) -> Unit) {
+    val categories = listOf("Tops","Bottoms","Dresses","Outerwear","Footwear","Accessories")
+    var slot by remember { mutableStateOf(piece?.type?.slot ?: "Tops") }
+    var type by remember { mutableStateOf(piece?.type) }
+    var color by remember { mutableStateOf(piece?.color) }
+    AlertDialog(onDismissRequest = onDismiss, title = { Text(if (piece == null) "Add clothing" else "Review item") },
+        text = { Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            EditorMenu("Category",slot,categories) { slot = it; type = null }
+            val types = GarmentType.entries.filter { it.slot == slot }
+            EditorMenu("Clothing type",type?.title ?: "Choose type",types.map { it.title }) { name -> type = types.first { it.title == name } }
+            val unspecified = "Unspecified"
+            EditorMenu("Color",color ?: unspecified,listOf(unspecified) + GarmentColors.choices) { color = it.takeIf { c -> c != unspecified } }
+        } }, confirmButton = { TextButton(onClick = { type?.let { onSave(it,color) } }, enabled = type != null) { Text("Confirm item") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } })
+}
+
+@Composable
+private fun EditorMenu(label: String, value: String, options: List<String>, onSelect: (String) -> Unit) {
+    var expanded by remember { mutableStateOf(false) }
+    Text(label, style = MaterialTheme.typography.labelMedium)
+    Box {
+        OutlinedButton(onClick = { expanded = true }, modifier = Modifier.fillMaxWidth()) { Text(value) }
+        DropdownMenu(expanded, onDismissRequest = { expanded = false }, modifier = Modifier.heightIn(max = 300.dp)) {
+            options.forEach { option -> DropdownMenuItem(text = { Text(option) }, onClick = { onSelect(option); expanded = false }) }
+        }
+    }
+}
+
+@Composable
+private fun RecommendationCard(entry: RankedGarment, onAdd: (ClothingItemEntity) -> Unit) {
+    OutlinedCard(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                FitItemArt(entry.item, Modifier.size(76.dp).clip(RoundedCornerShape(12.dp)))
+                Column { Text(entry.item.category, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                    Text(entry.item.name, style = MaterialTheme.typography.titleMedium) }
+            }
+            Text(entry.reason, style = MaterialTheme.typography.bodyMedium)
+            OutlinedButton(onClick = { onAdd(entry.item) }) { Text("Add to Outfit Builder") }
+            ShopeeButton(ShopeeSearch.keywords(entry.item))
+        }
+    }
+}
+
+@Composable
+private fun ArchivedScan(record: ScanRecord, state: ScannerState, vm: ScannerViewModel, back: () -> Unit) {
+    val context = LocalContext.current
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        item { FitPageHeader("Saved analysis", onBack = back); Text(record.analysis.aesthetic, style = MaterialTheme.typography.titleLarge)
+            Text(record.analysis.message); Text(record.analysis.occasions.joinToString(" · ")) }
+        items(record.analysis.items) { piece ->
+            OutlinedCard(Modifier.fillMaxWidth()) { Column(Modifier.padding(14.dp)) {
+                Text(piece.name, style = MaterialTheme.typography.titleMedium)
+                Text(listOf(piece.category.catalogSlot, piece.color, piece.pattern, piece.style, piece.silhouette, piece.fit)
+                    .filter { it.isNotBlank() && it != "Not assessed" }.joinToString(" · "))
+                Text(piece.description)
+                ShopeeButton(ShoppingSearch.query(piece))
+            } }
+        }
+        items(record.analysis.recommendations) { Text(it.title, style = MaterialTheme.typography.titleMedium); Text(it.advice) }
+        record.shopping.forEach { snapshot -> items(snapshot.products) { product ->
+            ProductCard(product,state.favorites.any { it.url == product.url },{ openShoppingLink(context,product.url,vm::showError) },
+                { vm.toggleFavorite(product) },!state.busy, Modifier.fillMaxWidth())
+        } }
+        state.error?.let { item { Text(it,color = MaterialTheme.colorScheme.error) } }
+        item { OutlinedButton(onClick = vm::newScan) { Text("Scan Again") } }
+    }
 }
 
 @Composable fun ScanHistoryScreen(vm: ScannerViewModel, onBack: () -> Unit, onOpen: () -> Unit) {
     val state by vm.state.collectAsStateWithLifecycle()
+    LaunchedEffect(vm) { vm.refreshLibrary() }
     var deletion by remember { mutableStateOf<String?>(null) }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item { FitPageHeader("Scan history", onBack = onBack) }
@@ -269,6 +296,7 @@ fun ScannerScreen(vm: ScannerViewModel, onBack: () -> Unit, onCamera: () -> Unit
 
 @Composable fun ShoppingFavoritesScreen(vm: ScannerViewModel, onBack: () -> Unit) {
     val state by vm.state.collectAsStateWithLifecycle()
+    LaunchedEffect(vm) { vm.refreshLibrary() }
     val context = LocalContext.current
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item { FitPageHeader("Shopping favorites", onBack = onBack); Text("Saved searches and similar products. Listed prices may change. Showing the latest 200 favorites."); TextButton(onClick = vm::refreshLibrary) { Text("Refresh") } }

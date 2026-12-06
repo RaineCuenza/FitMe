@@ -1,8 +1,5 @@
 package com.fitme.app.data.repository
 
-import com.fitme.app.BuildConfig
-import com.fitme.app.data.scanner.AiAppCheckException
-import com.fitme.app.data.scanner.aiFailureMessage
 import com.google.firebase.FirebaseNetworkException
 import com.google.firebase.FirebaseTooManyRequestsException
 import com.google.firebase.auth.FirebaseAuthException
@@ -16,7 +13,6 @@ fun operationMessage(error: Exception): String = when (error) {
     is TimeoutCancellationException -> "This is taking too long. Check your connection and try again."
     is FitMeException -> error.message.orEmpty()
     is FirebaseNetworkException, is IOException -> "Unable to connect. Check your internet connection and retry."
-    is AiAppCheckException, is com.google.firebase.ai.type.FirebaseAIException -> aiFailureMessage(error, BuildConfig.DEBUG)
     is FirebaseTooManyRequestsException -> "Too many requests. Please wait before trying again."
     is FirebaseAuthException -> when (error.errorCode) {
         "ERROR_EMAIL_ALREADY_IN_USE" -> "Unable to register this email. Try signing in or resetting your password."

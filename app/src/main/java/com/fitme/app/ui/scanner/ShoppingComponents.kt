@@ -24,86 +24,50 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.SubcomposeAsyncImage
 import com.fitme.app.domain.scanner.*
-import com.fitme.app.ui.viewmodel.ItemShoppingState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import java.net.URI
-import java.text.DateFormat
-import java.util.Date
+
+object ShopeeSearch {
+    fun keywords(item: com.fitme.app.data.local.ClothingItemEntity): String {
+        val type = GarmentType.fromCatalog(item)
+        val name = item.name.trim()
+        val typeWords = if (type.aliases.any { name.contains(it, true) }) "" else type.title
+        return listOf(item.color, name, typeWords).flatMap { it.split(Regex("\\s+")) }
+            .filter(String::isNotBlank).distinctBy(String::lowercase).joinToString(" ")
+    }
+
+    fun uri(keywords: String): android.net.Uri = android.net.Uri.Builder().scheme("https").authority("shopee.ph")
+        .appendPath("search").appendQueryParameter("keyword", keywords.trim().take(200)).build()
+}
 
 internal fun openShoppingLink(context: Context, url: String, onError: (String) -> Unit) {
     if (!ShoppingSearch.safeWebUrl(url)) { onError("This shopping link is invalid."); return }
-    try { CustomTabsIntent.Builder().build().launchUrl(context, url.toUri()) }
-    catch (_: ActivityNotFoundException) {
-        try { context.startActivity(Intent(Intent.ACTION_VIEW, url.toUri())) }
-        catch (_: ActivityNotFoundException) { onError("Install a browser to open shopping links.") }
-    }
+    val uri = url.toUri()
+    try {
+        context.startActivity(Intent(Intent.ACTION_VIEW, uri).addCategory(Intent.CATEGORY_BROWSABLE))
+        return
+    } catch (_: ActivityNotFoundException) { /* Try a browser below. */ }
+      catch (_: SecurityException) { /* The selected handler is restricted. */ }
+    try { CustomTabsIntent.Builder().build().launchUrl(context, uri) }
+    catch (_: ActivityNotFoundException) { onError("No app could open the link. Copy it to open on another device.") }
+    catch (_: SecurityException) { onError("Your device could not open this link. You can copy it instead.") }
 }
 
 @Composable
-internal fun ShoppingItemSection(
-    item: DetectedClothingItem, snapshot: ItemShoppingSnapshot?, status: ItemShoppingState,
-    configured: Boolean, busy: Boolean, savedUrls: Set<String>,
-    onSearch: () -> Unit, onOpen: (String) -> Unit, onFavorite: (SimilarProduct) -> Unit,
-    onSaveSearch: (MarketplaceSearch) -> Unit, onCopy: () -> Unit,
-    onVisualSearch: (() -> Unit)? = null
-) {
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text(item.name, style = MaterialTheme.typography.titleLarge)
-        Text("Looking for: ${ShoppingSearch.query(item)}", style = MaterialTheme.typography.bodySmall)
-        when {
-            status.loading -> {
-                Text("Finding similar products…", style = MaterialTheme.typography.bodyMedium)
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) { items(2) { ShoppingSkeleton() } }
-            }
-            status.error != null -> {
-                Text(status.error, color = MaterialTheme.colorScheme.error)
-                OutlinedButton(onClick = onSearch, enabled = !busy) { Text("Retry product search") }
-            }
-            !configured -> Text("Product listings are unavailable. Browse the stores below for similar items.", style = MaterialTheme.typography.bodyMedium)
-            snapshot == null -> OutlinedButton(onClick = onSearch, enabled = !busy) { Text("Find similar products") }
-            snapshot.products.isEmpty() -> {
-                Text("No purchasable listings were returned for this item. Try a marketplace search below.")
-                TextButton(onClick = onSearch, enabled = !busy) { Text("Retry product search") }
-            }
-        }
-        status.notice?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
-        if (!snapshot?.products.isNullOrEmpty()) {
-            Text("Similar products · exact matches are not verified", style = MaterialTheme.typography.labelLarge)
-            Text("${snapshot!!.provider} · ${if (snapshot.fetchedAtMillis > 0) DateFormat.getDateTimeInstance().format(Date(snapshot.fetchedAtMillis)) else "Saved results"}", style = MaterialTheme.typography.bodySmall)
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(vertical = 4.dp)) {
-                items(snapshot.products, key = { it.url }) { product ->
-                    ProductCard(product, product.url in savedUrls, { onOpen(product.url) }, { onFavorite(product) }, !busy, Modifier.width(268.dp))
-                }
-            }
-            Text("Listed prices and availability may change. Confirm the item, size and Philippine delivery with the retailer.", style = MaterialTheme.typography.bodySmall)
-            if (configured && !status.loading && status.error == null) TextButton(onClick = onSearch, enabled = !busy) { Text("Refresh products") }
-        }
-        Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
-            Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text("Marketplace searches", style = MaterialTheme.typography.titleSmall)
-                Text("These open search results, not individual product listings.", style = MaterialTheme.typography.bodySmall)
-                ShoppingSearch.links(item).forEach { search ->
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        TextButton(onClick = { onOpen(search.url) }, modifier = Modifier.weight(1f)) { Text("Search on ${search.marketplace.removeSuffix(" Philippines")}") }
-                        IconButton(onClick = { onSaveSearch(search) }, enabled = !busy) {
-                            Icon(if (search.url in savedUrls) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder, "Save ${search.marketplace} search")
-                        }
-                    }
-                }
-                TextButton(onClick = onCopy) { Text("Copy keywords for TikTok Shop") }
-            }
-        }
-        onVisualSearch?.let { action -> TextButton(onClick = action, enabled = !busy && !status.loading) { Text("Refine with a photo crop") } }
-        HorizontalDivider(Modifier.padding(top = 8.dp))
-    }
-}
-
-@Composable internal fun ShoppingSkeleton() {
-    Card(Modifier.width(268.dp)) {
-        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Box(Modifier.fillMaxWidth().height(180.dp).background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(16.dp)))
-            repeat(3) { Box(Modifier.fillMaxWidth(if (it == 2) .6f else 1f).height(16.dp).background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(5.dp))) }
-            LinearProgressIndicator(Modifier.fillMaxWidth())
-        }
+internal fun ShopeeButton(keywords: String) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val url = androidx.compose.runtime.remember(keywords) { ShopeeSearch.uri(keywords).toString() }
+    var error by androidx.compose.runtime.remember(url) { androidx.compose.runtime.mutableStateOf<String?>(null) }
+    TextButton(onClick = { openShoppingLink(context, url) { error = it } }) { Text("Find on Shopee") }
+    error?.let { message ->
+        AlertDialog(onDismissRequest = { error = null }, title = { Text("Shopping link unavailable") }, text = { Text(message) },
+            confirmButton = { TextButton(onClick = {
+                context.getSystemService(android.content.ClipboardManager::class.java)
+                    ?.setPrimaryClip(android.content.ClipData.newPlainText("Shopee search",url))
+                error = null
+            }) { Text("Copy link") } },
+            dismissButton = { TextButton(onClick = { error = null }) { Text("Close") } })
     }
 }
 

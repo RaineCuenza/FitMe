@@ -26,6 +26,11 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import com.fitme.app.domain.recommendation.OutfitSuggestion
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -178,25 +183,14 @@ private fun FitMeNavigation(
     val weatherState by weather.weather.collectAsStateWithLifecycle()
     val wardrobe by outfits.catalog.collectAsStateWithLifecycle()
     val preferences by settingsViewModel.preferences.collectAsStateWithLifecycle()
-    val look = remember(
-        weatherState,
-        wardrobe,
-        preferences.styles,
-        preferences.occasion
-    ) {
-        val ready = weatherState as? WeatherUiState.Ready
-        val situation = ready?.let { OutfitRecommender.describe(it.weather) }
-        if (situation != null) {
-            OutfitRecommender.suggest(
-                wardrobe,
-                situation,
-                preferences.occasion,
-                preferences.styles
-            ).firstOrNull()
-        } else {
-            null
+    val situation = remember(weatherState) { (weatherState as? WeatherUiState.Ready)?.let { OutfitRecommender.describe(it.weather) } }
+    var look by remember(wardrobe, situation, preferences.occasion, preferences.styles) { mutableStateOf<OutfitSuggestion?>(null) }
+    LaunchedEffect(wardrobe, situation, preferences.occasion, preferences.styles) {
+        look = withContext(Dispatchers.Default) {
+            OutfitRecommender.suggest(wardrobe, situation, preferences.occasion, preferences.styles, limit = 1).firstOrNull()
         }
     }
+    var pendingOutfit by remember { mutableStateOf<OutfitSuggestion?>(null) }
 
     fun back() {
         navController.popBackStack()
@@ -208,6 +202,13 @@ private fun FitMeNavigation(
             launchSingleTop = true
             restoreState = true
         }
+    }
+
+    fun customize(suggestion: OutfitSuggestion) {
+        val draft = outfits.builder.value
+        if (draft.busy) return
+        if (draft.selections.isNotEmpty() || draft.name.isNotBlank() || draft.editingId != null) pendingOutfit = suggestion
+        else { outfits.useSuggestion(suggestion); navController.navigate("builder") { launchSingleTop = true } }
     }
 
     fun showHome() {
@@ -282,20 +283,24 @@ private fun FitMeNavigation(
                 FitHome(
                     settingsViewModel,
                     weather,
-                    outfits,
+                    look,
+                    situation,
                     onLocation = { navController.navigate("location") },
                     onForecast = { navController.navigate("forecast") },
                     onExplore = { openTab("explore") },
                     onBuilder = { openTab("builder") },
                     onRecommendation = { navController.navigate("recommendation") },
                     onSaved = { openTab("favorites") },
-                    onScanner = { navController.navigate("scanner") },
+                    onScanner = { scanner.newScan(); navController.navigate("scanner") },
                     onCategory = { category -> catalog.setCategory(category); openTab("explore") }
                 )
             }
-            composable("scanner") { ScannerScreen(scanner, ::back,
-                { navController.navigate("camera") }, { navController.navigate("scan_history") }, { navController.navigate("shopping_favorites") }) }
-            composable("camera") { CameraScreen(scanner, ::back) }
+            composable("scanner") {
+                ScannerScreen(scanner, wardrobe, situation, preferences.occasion, preferences.styles, ::back,
+                    onHistory = { navController.navigate("scan_history") }, onFavorites = { navController.navigate("shopping_favorites") },
+                    onAdd = { item -> outfits.addItem(item); navController.navigate("builder") },
+                    onBuild = ::customize, onSave = { outfits.saveSuggestion(it) { navController.navigate("favorites") } })
+            }
             composable("scan_history") { ScanHistoryScreen(scanner, ::back) { navController.popBackStack("scanner", false) } }
             composable("shopping_favorites") { ShoppingFavoritesScreen(scanner, ::back) }
             composable("forecast") {
@@ -310,11 +315,8 @@ private fun FitMeNavigation(
                             outfits.saveSuggestion(suggestion) { openTab("favorites") }
                         }
                     },
-                    onBuilder = {
-                        outfits.clearBuilder(preferences.occasion)
-                        look?.items?.forEach { outfits.select(it) }
-                        openTab("builder")
-                    }
+                    onBuilder = { look?.let(::customize) },
+                    onItem = { id -> navController.navigate("clothing/$id") }
                 )
             }
             composable("explore") {
@@ -329,7 +331,7 @@ private fun FitMeNavigation(
                     vm = catalog,
                     onBack = ::back,
                     onAdd = { item ->
-                        outfits.select(item)
+                        outfits.addItem(item)
                         openTab("builder")
                     }
                 )
@@ -450,6 +452,15 @@ private fun FitMeNavigation(
                 FitEditOccasions(settingsViewModel, onBack = ::back)
             }
         }
+    }
+
+    pendingOutfit?.let { next ->
+        AlertDialog(onDismissRequest = { pendingOutfit = null }, title = { Text("Replace your Builder draft?") },
+            text = { Text("The recommended outfit will replace your current draft. Saved outfits stay in Favorites.") },
+            confirmButton = { TextButton(onClick = {
+                pendingOutfit = null; outfits.useSuggestion(next); navController.navigate("builder") { launchSingleTop = true }
+            }) { Text("Replace draft") } },
+            dismissButton = { TextButton(onClick = { pendingOutfit = null }) { Text("Keep draft") } })
     }
 
     if (message != null) {

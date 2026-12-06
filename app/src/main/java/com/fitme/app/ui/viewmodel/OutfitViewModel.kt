@@ -21,9 +21,9 @@ data class BuilderState(
     val error: String? = null
 )
 
-class OutfitViewModel(application: Application) : AndroidViewModel(application) {
-    private val repo = (application as FitMeApplication).outfitRepository
-    private val catalogRepo = (application as FitMeApplication).catalogRepository
+class OutfitViewModel internal constructor(application: Application, private val repo: com.fitme.app.data.repository.OutfitRepository,
+    catalogRepo: com.fitme.app.data.repository.CatalogRepository) : AndroidViewModel(application) {
+    constructor(application: Application) : this(application, (application as FitMeApplication).outfitRepository, application.catalogRepository)
     val outfitsLoaded = MutableStateFlow(false)
     var planningDate = java.time.LocalDate.now()
     private var savingSuggestion = false
@@ -71,7 +71,7 @@ class OutfitViewModel(application: Application) : AndroidViewModel(application) 
         savingSuggestion = true
         viewModelScope.launch {
             try {
-                repo.save(null, "Weather-ready outfit", suggestion.occasion, suggestion.items.map { it.id }, favorite = true)
+                repo.save(null, "${suggestion.occasion} outfit", suggestion.occasion, suggestion.items.map { it.id }, favorite = true)
                 onSuccess()
             } catch (e: Exception) {
                 if (e is CancellationException) throw e
@@ -103,6 +103,14 @@ class OutfitViewModel(application: Application) : AndroidViewModel(application) 
     }
     fun setName(value: String) { _builder.value = _builder.value.copy(name = value, error = null) }
     fun setOccasion(value: String) { _builder.value = _builder.value.copy(occasion = value) }
+    fun useSuggestion(suggestion: OutfitSuggestion) {
+        if (_builder.value.busy) return
+        _builder.value = BuilderState(occasion = suggestion.occasion, selections = suggestion.items.associate { it.category to it.id })
+    }
+    fun addItem(item: ClothingItemEntity) {
+        if (_builder.value.busy || _builder.value.selections[item.category] == item.id) return
+        select(item)
+    }
     fun select(item: ClothingItemEntity) {
         val selections = _builder.value.selections.toMutableMap()
         if (item.category == "Dresses") { selections.remove("Tops"); selections.remove("Bottoms") }

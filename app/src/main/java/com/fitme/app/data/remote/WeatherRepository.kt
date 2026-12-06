@@ -9,7 +9,7 @@ import retrofit2.http.Query
 import java.util.concurrent.TimeUnit
 
 data class CurrentWeather(
-    @SerializedName("temperature_2m") val temperature: Double = 0.0,
+    @SerializedName("temperature_2m") val temperature: Double = Double.NaN,
     @SerializedName("relative_humidity_2m") val humidity: Int = 0,
     @SerializedName("precipitation") val precipitation: Double = 0.0,
     @SerializedName("weather_code") val weatherCode: Int = -1
@@ -79,7 +79,7 @@ class WeatherRepository {
 
     suspend fun weather(latitude: Double, longitude: Double): WeatherResponse {
         val result = forecastApi.forecast(latitude, longitude)
-        require(result.current != null && result.daily != null) { "Weather data is not available for this location." }
+        require(result.current?.temperature?.isFinite() == true) { "Weather data is not available for this location." }
         return result
     }
 

@@ -2,6 +2,16 @@
 
 Compared with the source backup taken immediately before this implementation. Pre-existing project changes were preserved. Generated build output, installed dependencies, local configuration and Gradle caches are excluded.
 
+## On-device outfit scanner
+
+- `data/scanner/FashionDetector.kt`, `AutomaticLabels.kt`, `PhotoAttributes.kt` and `ImageProcessor.kt` implement the local inference and bounded photo processing pipeline. `domain/scanner/ScanPiece.kt` maps model labels and user-confirmed subtypes to catalog slots.
+- `ui/scanner/CameraScreen.kt`, `ScannerScreens.kt` and `ui/viewmodel/ScannerViewModel.kt` implement camera and gallery input, preview, crop, review, results and cleanup. `ui/scanner/ShoppingComponents.kt` builds and opens optional Shopee searches.
+- `domain/recommendation/OutfitRecommender.kt` ranks the catalog and selects compatible slots. `ui/navigation/FitMeApp.kt` connects the scanner to the existing catalog, weather, profile, Builder and Favorites.
+- `app/src/main/assets/fashion/` contains the model and distribution notices. `tools/scanner/` contains the validation script and per-class measurements. [Model and test image provenance](tools/scanner/MODEL.md)
+- `FashionDetectorTest`, `ScannerUiTest`, `ScannerWorkflowTest`, `ShoppingUiTest` and `ScannerRecommendationTest` cover model inference, UI, styling and shopping. [Test results](VERIFICATION.md)
+
+The following dated sections describe earlier releases.
+
 ## Shopping integration update — 2026-11-28
 
 This pass adds per-item product search and recommendation persistence. It does not change CameraScreen, ImageProcessor, Firebase account/authentication code, Firestore rules, Room, Gradle dependencies or theme tokens.

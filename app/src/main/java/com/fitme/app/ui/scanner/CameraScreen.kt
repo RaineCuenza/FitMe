@@ -7,6 +7,8 @@ import androidx.core.net.toUri
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.MoreVert
 import com.fitme.app.ui.wireframe.FitPageHeader
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -91,7 +93,7 @@ fun CameraScreen(vm: ScannerViewModel, onBack: () -> Unit, onHistory: () -> Unit
     Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         FitPageHeader("Outfit scanner", onBack = onBack, trailing = {
             Box {
-                TextButton(onClick = { menu = true }) { Text("Library") }
+                IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, "Scanner library") }
                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                     DropdownMenuItem(text = { Text("Scan history") }, onClick = { menu = false; onHistory() })
                     DropdownMenuItem(text = { Text("Shopping favorites") }, onClick = { menu = false; onFavorites() })

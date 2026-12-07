@@ -1,0 +1,16 @@
+FITME clothing detector
+
+The YOLOS model fine-tuned on Fashionpedia was published by valentinafevu
+under the MIT License. See LICENSE-MIT.txt.
+https://huggingface.co/valentinafevu/yolos-fashionpedia/tree/0cfdb77c01cfbf0838b940ecff9c572f84c9d4f4
+
+Base model: YOLOS-Small, HUST Vision Lab, Apache License 2.0.
+See LICENSE-APACHE.txt.
+https://huggingface.co/hustvl/yolos-small
+
+FITME converted the model to a fixed 512 by 512 LiteRT graph and quantized
+its weights. The class names derive from the Fashionpedia Consortium's
+ontology, licensed under Creative Commons Attribution 4.0 International.
+FITME groups labels for display and applies local review thresholds.
+https://fashionpedia.github.io/home/data_license.html
+https://creativecommons.org/licenses/by/4.0/

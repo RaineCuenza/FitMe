@@ -57,19 +57,27 @@ object OutfitRecommender {
         val byId = ranked.associateBy { it.item.id }
         val recommended = outfit?.items.orEmpty().mapNotNull { byId[it.id] }
         val types = reviewed.map { it.type }
-        val occupied = types.map { it.slot }.toSet()
         val similar = ranked.filter { entry ->
             val match = GarmentType.fromCatalog(entry.item)
             types.any { it.slot == match.slot && it.family == match.family }
-        }.sortedByDescending { entry -> resemblance(entry.item, reviewed) * .55 + entry.score * .45 }
-            .take(4).map { it.copy(reason = "Resembles your reviewed ${GarmentType.fromCatalog(it.item).slot.lowercase()}. ${it.reason}") }
-        val complementary = ranked.filter { entry ->
-            val slot = entry.item.category
-            slot !in occupied && !(slot == "Dresses" && occupied.any { it == "Tops" || it == "Bottoms" }) &&
-                !(slot in setOf("Tops", "Bottoms") && "Dresses" in occupied) &&
-                (slot != "Outerwear" || layerUseful(weather))
-        }.distinctBy { it.item.category }.take(3).map {
-            it.copy(reason = "Adds ${it.item.category.lowercase()} to your outfit. ${it.reason}")
+        }.take(4).map { it.copy(reason = "Resembles your reviewed ${GarmentType.fromCatalog(it.item).slot.lowercase()}. ${it.reason}") }
+        val reserved = mutableSetOf<String>()
+        fun reserve(slot: String) {
+            reserved.add(slot)
+            when (slot) {
+                "Dresses" -> reserved.addAll(listOf("Tops", "Bottoms"))
+                "Tops", "Bottoms" -> reserved.add("Dresses")
+            }
+        }
+        types.forEach { reserve(it.slot) }
+        val complementary = buildList {
+            for (entry in ranked) {
+                val slot = entry.item.category
+                if (slot in reserved) continue
+                reserve(slot)
+                add(entry.copy(reason = "Adds ${slot.lowercase()} to your outfit. ${entry.reason}"))
+                if (size == 3) break
+            }
         }
         return OutfitAdvice(assess(catalog, weather, occasion, styles, reviewed), outfit, recommended, similar, complementary)
     }
@@ -82,7 +90,7 @@ object OutfitRecommender {
             if (occasion.isNotBlank() && item.occasions.isNotEmpty() && occasion !in item.occasions) return@mapNotNull null
             val protective = weather?.rainExpected == true && "Rainy" in item.weatherConditions
             if (weather != null && item.weatherConditions.isNotEmpty()) {
-                if (weather.band !in item.weatherConditions && !protective) return@mapNotNull null
+                if (weather.band !in item.weatherConditions && (weather.band == "Hot" || !protective)) return@mapNotNull null
                 if (weather.rainExpected && GarmentType.fromCatalog(item) == GarmentType.SANDALS) return@mapNotNull null
             }
             if (item.category == "Outerwear" && !layerUseful(weather)) return@mapNotNull null
@@ -167,11 +175,14 @@ object OutfitRecommender {
         else {
             val warmLayer = pieces.firstOrNull { it.type in setOf(GarmentType.HOODIE, GarmentType.COAT, GarmentType.SWEATER,
                 GarmentType.SWEATSHIRT, GarmentType.CARDIGAN) }
-            notes += when {
-                warmLayer != null && weather.band == "Hot" -> "At ${weather.temperature.roundToInt()}°C, your ${warmLayer.type.title.lowercase()} may feel warm. Consider a lighter layer."
-                weather.rainExpected -> "Rain is possible. Consider rain-ready footwear and a light protective layer."
-                weather.band in setOf("Cool","Cold") && pieces.none { it.type.slot == "Outerwear" } -> "It is ${weather.temperature.roundToInt()}°C. A removable layer may help outdoors."
-                else -> "Current conditions are ${weather.label.lowercase()} at ${weather.temperature.roundToInt()}°C."
+            notes += "Current conditions are ${weather.label.lowercase()} at ${weather.temperature.roundToInt()}°C."
+            if (warmLayer != null && weather.band == "Hot") {
+                notes += "Your ${warmLayer.type.title.lowercase()} may feel warm. Consider a lighter layer."
+            }
+            if (weather.rainExpected) {
+                notes += "Rain is possible. Consider rain-ready footwear and a light protective layer."
+            } else if (weather.band in setOf("Cool","Cold") && pieces.none { it.type.slot == "Outerwear" }) {
+                notes += "A removable layer may help outdoors."
             }
         }
         if (preferences.isNotEmpty()) {

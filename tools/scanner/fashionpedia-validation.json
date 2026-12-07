@@ -1,0 +1,276 @@
+{
+  "calibration_images": 579,
+  "held_out_images": 579,
+  "labels": {
+    "0": {
+      "threshold": null,
+      "automatic": false,
+      "review_floor": null,
+      "predictions": 19,
+      "correct": 10,
+      "actual": 49,
+      "precision": 0.5263157894736842,
+      "recall": 0.20408163265306123
+    },
+    "1": {
+      "threshold": 0.9,
+      "automatic": false,
+      "review_floor": 0.45,
+      "predictions": 27,
+      "correct": 22,
+      "actual": 249,
+      "precision": 0.8148148148148148,
+      "recall": 0.08835341365461848
+    },
+    "2": {
+      "threshold": null,
+      "automatic": false,
+      "review_floor": null,
+      "predictions": 0,
+      "correct": 0,
+      "actual": 11,
+      "precision": 0,
+      "recall": 0.0
+    },
+    "3": {
+      "threshold": null,
+      "automatic": false,
+      "review_floor": null,
+      "predictions": 0,
+      "correct": 0,
+      "actual": 9,
+      "precision": 0,
+      "recall": 0.0
+    },
+    "4": {
+      "threshold": null,
+      "automatic": false,
+      "review_floor": 0.45,
+      "predictions": 53,
+      "correct": 43,
+      "actual": 88,
+      "precision": 0.8113207547169812,
+      "recall": 0.48863636363636365
+    },
+    "5": {
+      "threshold": null,
+      "automatic": false,
+      "review_floor": null,
+      "predictions": 0,
+      "correct": 0,
+      "actual": 11,
+      "precision": 0,
+      "recall": 0.0
+    },
+    "6": {
+      "threshold": 0.7,
+      "automatic": false,
+      "review_floor": 0.45,
+      "predictions": 136,
+      "correct": 111,
+      "actual": 160,
+      "precision": 0.8161764705882353,
+      "recall": 0.69375
+    },
+    "7": {
+      "threshold": null,
+      "automatic": false,
+      "review_floor": 0.45,
+      "predictions": 40,
+      "correct": 25,
+      "actual": 50,
+      "precision": 0.625,
+      "recall": 0.5
+    },
+    "8": {
+      "threshold": null,
+      "automatic": false,
+      "review_floor": 0.45,
+      "predictions": 69,
+      "correct": 36,
+      "actual": 82,
+      "precision": 0.5217391304347826,
+      "recall": 0.43902439024390244
+    },
+    "9": {
+      "threshold": null,
+      "automatic": false,
+      "review_floor": 0.45,
+      "predictions": 12,
+      "correct": 11,
+      "actual": 49,
+      "precision": 0.9166666666666666,
+      "recall": 0.22448979591836735
+    },
+    "10": {
+      "threshold": 0.9,
+      "automatic": true,
+      "review_floor": 0.45,
+      "predictions": 141,
+      "correct": 120,
+      "actual": 254,
+      "precision": 0.851063829787234,
+      "recall": 0.47244094488188976
+    },
+    "11": {
+      "threshold": null,
+      "automatic": false,
+      "review_floor": null,
+      "predictions": 6,
+      "correct": 1,
+      "actual": 8,
+      "precision": 0.16666666666666666,
+      "recall": 0.125
+    },
+    "12": {
+      "threshold": null,
+      "automatic": false,
+      "review_floor": null,
+      "predictions": 0,
+      "correct": 0,
+      "actual": 3,
+      "precision": 0,
+      "recall": 0.0
+    },
+    "13": {
+      "threshold": null,
+      "automatic": false,
+      "review_floor": 0.55,
+      "predictions": 50,
+      "correct": 23,
+      "actual": 60,
+      "precision": 0.46,
+      "recall": 0.38333333333333336
+    },
+    "14": {
+      "threshold": null,
+      "automatic": false,
+      "review_floor": 0.55,
+      "predictions": 42,
+      "correct": 15,
+      "actual": 32,
+      "precision": 0.35714285714285715,
+      "recall": 0.46875
+    },
+    "15": {
+      "threshold": null,
+      "automatic": false,
+      "review_floor": null,
+      "predictions": 92,
+      "correct": 8,
+      "actual": 59,
+      "precision": 0.08695652173913043,
+      "recall": 0.13559322033898305
+    },
+    "16": {
+      "threshold": null,
+      "automatic": false,
+      "review_floor": null,
+      "predictions": 5,
+      "correct": 0,
+      "actual": 2,
+      "precision": 0.0,
+      "recall": 0.0
+    },
+    "17": {
+      "threshold": null,
+      "automatic": false,
+      "review_floor": null,
+      "predictions": 11,
+      "correct": 2,
+      "actual": 17,
+      "precision": 0.18181818181818182,
+      "recall": 0.11764705882352941
+    },
+    "18": {
+      "threshold": null,
+      "automatic": false,
+      "review_floor": null,
+      "predictions": 30,
+      "correct": 2,
+      "actual": 33,
+      "precision": 0.06666666666666667,
+      "recall": 0.06060606060606061
+    },
+    "19": {
+      "threshold": null,
+      "automatic": false,
+      "review_floor": null,
+      "predictions": 89,
+      "correct": 12,
+      "actual": 77,
+      "precision": 0.1348314606741573,
+      "recall": 0.15584415584415584
+    },
+    "20": {
+      "threshold": null,
+      "automatic": false,
+      "review_floor": null,
+      "predictions": 0,
+      "correct": 0,
+      "actual": 4,
+      "precision": 0,
+      "recall": 0.0
+    },
+    "21": {
+      "threshold": null,
+      "automatic": false,
+      "review_floor": 0.65,
+      "predictions": 74,
+      "correct": 29,
+      "actual": 58,
+      "precision": 0.3918918918918919,
+      "recall": 0.5
+    },
+    "22": {
+      "threshold": null,
+      "automatic": false,
+      "review_floor": null,
+      "predictions": 5,
+      "correct": 1,
+      "actual": 51,
+      "precision": 0.2,
+      "recall": 0.0196078431372549
+    },
+    "23": {
+      "threshold": null,
+      "automatic": false,
+      "review_floor": 0.7,
+      "predictions": 881,
+      "correct": 351,
+      "actual": 772,
+      "precision": 0.39841089670828606,
+      "recall": 0.45466321243523317
+    },
+    "24": {
+      "threshold": null,
+      "automatic": false,
+      "review_floor": 0.65,
+      "predictions": 129,
+      "correct": 48,
+      "actual": 102,
+      "precision": 0.37209302325581395,
+      "recall": 0.47058823529411764
+    },
+    "25": {
+      "threshold": null,
+      "automatic": false,
+      "review_floor": null,
+      "predictions": 1,
+      "correct": 1,
+      "actual": 28,
+      "precision": 1.0,
+      "recall": 0.03571428571428571
+    },
+    "26": {
+      "threshold": null,
+      "automatic": false,
+      "review_floor": null,
+      "predictions": 4,
+      "correct": 3,
+      "actual": 4,
+      "precision": 0.75,
+      "recall": 0.75
+    }
+  }
+}

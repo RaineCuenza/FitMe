@@ -16,10 +16,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
@@ -64,6 +67,7 @@ fun ScannerScreen(vm: ScannerViewModel, catalog: List<ClothingItemEntity>, weath
         return
     }
     var editing by remember(state.photo, state.step) { mutableStateOf<String?>(null) }
+    var cropping by remember(state.photo, state.step) { mutableStateOf(false) }
     key(state.step) {
         var advice by remember(catalog, weather, occasion, styles, state.pieces) { mutableStateOf<OutfitAdvice?>(null) }
         if (state.step == ScanStep.RESULTS) LaunchedEffect(catalog, weather, occasion, styles, state.pieces) {
@@ -83,6 +87,7 @@ fun ScannerScreen(vm: ScannerViewModel, catalog: List<ClothingItemEntity>, weath
             if (state.step == ScanStep.PREVIEW) {
                 item { Text("Check that the clothes and shoes are visible. Your photo is analyzed on this device.") }
                 item { FitPrimaryButton("Analyze Outfit", Modifier.fillMaxWidth(), onClick = vm::analyze) }
+                item { OutlinedButton(onClick = { cropping = true }, modifier = Modifier.fillMaxWidth()) { Text("Crop photo") } }
                 item { OutlinedButton(onClick = vm::newScan, modifier = Modifier.fillMaxWidth()) { Text("Retake Photo") } }
             } else {
                 state.warning?.let { item { Surface(color = MaterialTheme.colorScheme.tertiaryContainer, shape = RoundedCornerShape(14.dp)) {
@@ -136,6 +141,12 @@ fun ScannerScreen(vm: ScannerViewModel, catalog: List<ClothingItemEntity>, weath
             }
         }
     }
+    if (cropping) state.photo?.let { photo ->
+        CropDialog(photo, onDismiss = { cropping = false }, onCrop = { region ->
+            cropping = false
+            vm.crop(region)
+        })
+    }
     editing?.let { id -> PieceEditor(state.pieces.find { it.id == id }, onDismiss = { editing = null }) { type,color ->
         vm.edit(id.takeIf(String::isNotEmpty), type, color)
         editing = null
@@ -143,7 +154,7 @@ fun ScannerScreen(vm: ScannerViewModel, catalog: List<ClothingItemEntity>, weath
 }
 
 @Composable
-private fun OutfitPhoto(file: File, pieces: List<ScanPiece>) {
+private fun OutfitPhoto(file: File, pieces: List<ScanPiece>, crop: BoundingRegion? = null) {
     var imageSize by remember(file) { mutableStateOf(Size.Zero) }
     Box(Modifier.fillMaxWidth().height(278.dp).clip(RoundedCornerShape(18.dp)).background(MaterialTheme.colorScheme.surfaceVariant)) {
         AsyncImage(file, "Selected outfit", Modifier.fillMaxSize(), contentScale = ContentScale.Fit,
@@ -156,6 +167,12 @@ private fun OutfitPhoto(file: File, pieces: List<ScanPiece>) {
             val h = imageSize.height*scale
             val dx = (size.width-w)/2
             val dy = (size.height-h)/2
+            if (crop != null) {
+                val start = Offset(dx + crop.left.toFloat() * w, dy + crop.top.toFloat() * h)
+                val frame = Size((crop.right - crop.left).toFloat() * w, (crop.bottom - crop.top).toFloat() * h)
+                drawRect(Color.Black.copy(alpha = .75f), start, frame, style = Stroke(4.dp.toPx()))
+                drawRect(Color.White, start, frame, style = Stroke(2.dp.toPx()))
+            }
             val label = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
                 color = android.graphics.Color.WHITE; textSize = 12.dp.toPx(); isFakeBoldText = true
                 setShadowLayer(3f, 0f, 1f, android.graphics.Color.BLACK)
@@ -167,6 +184,29 @@ private fun OutfitPhoto(file: File, pieces: List<ScanPiece>) {
             } }
         }
     }
+}
+
+@Composable
+private fun CropDialog(file: File, onDismiss: () -> Unit, onCrop: (BoundingRegion) -> Unit) {
+    var horizontal by remember(file) { mutableStateOf(0f..1f) }
+    var vertical by remember(file) { mutableStateOf(0f..1f) }
+    val region = BoundingRegion(horizontal.start.toDouble(), vertical.start.toDouble(),
+        horizontal.endInclusive.toDouble(), vertical.endInclusive.toDouble())
+    AlertDialog(onDismissRequest = onDismiss, title = { Text("Crop photo") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutfitPhoto(file, emptyList(), region)
+                Text("Left and right edges")
+                RangeSlider(value = horizontal, onValueChange = { horizontal = it },
+                    modifier = Modifier.semantics { contentDescription = "Horizontal crop" })
+                Text("Top and bottom edges")
+                RangeSlider(value = vertical, onValueChange = { vertical = it },
+                    modifier = Modifier.semantics { contentDescription = "Vertical crop" })
+            }
+        },
+        confirmButton = { TextButton(onClick = { onCrop(region) }, enabled = region.valid() &&
+            (horizontal != 0f..1f || vertical != 0f..1f)) { Text("Apply crop") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } })
 }
 
 @Composable

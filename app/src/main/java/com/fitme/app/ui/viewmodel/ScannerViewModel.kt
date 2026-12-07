@@ -69,6 +69,17 @@ class ScannerViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
+    fun crop(region: BoundingRegion) {
+        val preview = state.value
+        val original = preview.photo ?: return
+        if (preview.step != ScanStep.PREVIEW) return
+        perform("Cropping your photo…") {
+            val cropped = images.crop(original, region)
+            mutableState.update { it.copy(photo = cropped) }
+            original.delete()
+        }
+    }
+
     fun analyze() {
         val file = state.value.photo ?: return
         perform("Analyzing your outfit…") {

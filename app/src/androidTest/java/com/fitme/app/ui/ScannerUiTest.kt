@@ -71,11 +71,58 @@ class ScannerUiTest {
             var target = photo(automation.rootInActiveWindow)
             while (target != null && !target.isClickable) target = target.parent
             assertTrue(target?.performAction(AccessibilityNodeInfo.ACTION_CLICK) == true)
+            // Some system pickers confirm the selection in a second sheet.
+            fun confirmSelection(): AccessibilityNodeInfo? {
+                val root = automation.rootInActiveWindow ?: return null
+                if (root.packageName == context.packageName) return null
+                return listOf("Done", "Add", "Select").firstNotNullOfOrNull { label ->
+                    val text = root.findAccessibilityNodeInfosByText(label)
+                        .firstOrNull { it.text?.toString().equals(label, ignoreCase = true) }
+                    generateSequence(text) { it.parent }.firstOrNull { it.isClickable && it.isEnabled }
+                }
+            }
+            compose.waitUntil(20_000) { vm.state.value.photo != null || confirmSelection() != null }
+            if (vm.state.value.photo == null) confirmSelection()?.performAction(AccessibilityNodeInfo.ACTION_CLICK)
             compose.waitUntil(20_000) { vm.state.value.photo != null }
             compose.onNodeWithText("Analyze Outfit").assertExists()
             assertNull(vm.state.value.record)
         } finally { provider.delete(uri,null,null); compose.runOnIdle { vm.newScan() } }
     }
+    @Test fun previewCropCanBeCancelledOrAppliedBeforeAnalysis() {
+        val vm = scanner()
+        compose.setContent { FitMeTheme(false) { Screen(vm) } }
+        compose.runOnIdle {
+            vm.acceptPhoto(android.net.Uri.parse("android.resource://${compose.activity.packageName}/${com.fitme.app.R.drawable.clothing_001}"))
+        }
+        compose.waitUntil(15_000) { vm.state.value.photo != null && !vm.state.value.busy }
+        val original = vm.state.value.photo!!
+        fun width(file: java.io.File): Int {
+            val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            android.graphics.BitmapFactory.decodeFile(file.path, bounds)
+            return bounds.outWidth
+        }
+        val originalWidth = width(original)
+        fun openCrop() {
+            compose.onNode(hasScrollAction()).performScrollToNode(hasText("Crop photo"))
+            compose.onNodeWithText("Crop photo").performClick()
+        }
+        openCrop()
+        compose.onNodeWithText("Cancel").performClick()
+        assertEquals(original, vm.state.value.photo)
+        openCrop()
+        compose.onNodeWithContentDescription("Horizontal crop").performScrollTo().performTouchInput {
+            click(androidx.compose.ui.geometry.Offset(width * .25f, centerY))
+        }
+        compose.onNodeWithText("Apply crop").assertIsEnabled().performClick()
+        compose.waitUntil(15_000) { vm.state.value.photo != original && !vm.state.value.busy }
+        val cropped = vm.state.value.photo!!
+        assertTrue(width(cropped) in 1 until originalWidth)
+        assertFalse(original.exists())
+        compose.onNodeWithText("Analyze Outfit").assertExists()
+        compose.runOnIdle { vm.newScan() }
+        assertFalse(cropped.exists())
+    }
+
     @Test fun systemBackClearsThePhotoAndExitsScanner() {
         val vm = scanner(); var exited = false
         compose.setContent { FitMeTheme(false) { Screen(vm) { exited = true } } }

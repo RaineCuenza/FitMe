@@ -50,6 +50,12 @@ class ScannerWorkflowTest {
             click("Analyze Outfit")
             compose.waitUntil(45_000) { vm.state.value.step == ScanStep.REVIEW }
             assertTrue(vm.state.value.pieces.any { it.type == GarmentType.JACKET })
+            scroll("View recommendations")
+            compose.onNodeWithText("View recommendations").assertIsNotEnabled()
+            scroll("Confirm or correct")
+            compose.onAllNodesWithText("Confirm or correct").onFirst().performClick()
+            compose.onNodeWithText("Confirm item").performClick()
+            assertTrue(vm.state.value.pieces.any { it.source == PieceSource.CONFIRMED && !it.needsConfirmation })
             // Correct the proposed items before choosing a specific hand-entered shoe.
             compose.runOnIdle { vm.state.value.pieces.toList().forEach { vm.remove(it.id) } }
             click("Add clothing manually")

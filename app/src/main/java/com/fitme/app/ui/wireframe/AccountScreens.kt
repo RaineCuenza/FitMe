@@ -40,7 +40,7 @@ fun FitAccount(vm: AuthViewModel, user: AuthUser? = null, setupRequired: Boolean
         Text("Personal style, thoughtfully connected.", style = MaterialTheme.typography.titleLarge)
         when {
             setupRequired -> {
-                Text("This installation needs Firebase configuration before accounts and AI analysis can work. Add app/google-services.json, enable Email/Password authentication, create Firestore, and follow README.md to configure App Check and AI Logic. Rebuild after setup.")
+                Text("To enable FITME accounts, add app/google-services.json, enable Email/Password authentication, and configure Firestore and App Check as described in README.md. Then rebuild the app. Outfit photos are analyzed on this device.")
                 Text("No demonstration login is enabled.", color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             user != null -> {

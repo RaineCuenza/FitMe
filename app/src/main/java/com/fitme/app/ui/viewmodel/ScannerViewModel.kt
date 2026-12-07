@@ -91,6 +91,8 @@ class ScannerViewModel(application: Application) : AndroidViewModel(application)
                 manualReview("Automatic recognition could not finish. Add clothing manually or retake the photo.")
             } catch (_: LinkageError) {
                 manualReview("This device could not load the clothing model. Add clothing manually or retake the photo.")
+            } catch (_: OutOfMemoryError) {
+                manualReview("There was too little memory to analyze this photo. Add clothing manually or try again after closing other apps.")
             }
         }
     }

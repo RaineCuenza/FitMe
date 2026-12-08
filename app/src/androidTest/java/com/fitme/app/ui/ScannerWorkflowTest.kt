@@ -1,9 +1,12 @@
 package com.fitme.app.ui
 
 import android.net.Uri
+import android.content.ContextWrapper
+import android.content.Intent
 import androidx.compose.runtime.*
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.ViewModelProvider
 import androidx.room.Room
 import androidx.test.platform.app.InstrumentationRegistry
@@ -12,6 +15,7 @@ import com.fitme.app.data.local.*
 import com.fitme.app.data.repository.*
 import com.fitme.app.domain.scanner.*
 import com.fitme.app.ui.scanner.ScannerScreen
+import com.fitme.app.ui.scanner.ShopeeSearch
 import com.fitme.app.ui.theme.FitMeTheme
 import com.fitme.app.ui.viewmodel.*
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -36,13 +40,17 @@ class ScannerWorkflowTest {
         val input = File.createTempFile("look",".jpg",app.cacheDir)
         var dark by mutableStateOf(false)
         var saved = false
+        val opened = mutableListOf<Intent>()
+        val shoppingContext = object : ContextWrapper(compose.activity) {
+            override fun startActivity(intent: Intent) { opened += intent }
+        }
         try {
             runBlocking { database.clothingDao().insertAll(CatalogSeed.items) }
             InstrumentationRegistry.getInstrumentation().context.assets.open("outfits/layers.jpg").use { stream -> input.outputStream().use { stream.copyTo(it) } }
-            compose.setContent { FitMeTheme(dark) {
+            compose.setContent { CompositionLocalProvider(LocalContext provides shoppingContext) { FitMeTheme(dark) {
                 ScannerScreen(vm,CatalogSeed.items,null,"Casual Outing","Casual",{},{},{},builder::addItem,
                     builder::useSuggestion,{ builder.saveSuggestion(it) { saved = true } })
-            } }
+            } } }
             compose.runOnIdle { vm.acceptPhoto(Uri.fromFile(input)) }
             fun scroll(text: String) { compose.onNode(hasScrollAction()).performScrollToNode(hasText(text)) }
             fun click(text: String) { scroll(text); compose.onNodeWithText(text).performClick() }
@@ -71,7 +79,7 @@ class ScannerWorkflowTest {
             scroll("Outfit assessment")
             compose.onNodeWithText("Outfit assessment").assertIsDisplayed()
             compose.runOnIdle { dark = true }
-            scroll("Recommended for you")
+            scroll("Complete your look")
             val list = compose.onNode(hasScrollAction())
             list.performScrollToNode(hasText("Add to Outfit Builder"))
             compose.onAllNodesWithText("Add to Outfit Builder")[0].performClick()
@@ -79,6 +87,13 @@ class ScannerWorkflowTest {
             assertEquals(1,single.size)
             compose.onAllNodesWithText("Add to Outfit Builder")[0].performClick()
             assertEquals(single,builder.builder.value.selections)
+            val chosenItem = CatalogSeed.items.first { it.id == single.values.single() }
+            val card = hasTestTag("completion-${chosenItem.id}")
+            list.performScrollToNode(card)
+            compose.onNode(hasText("Search on Shopee") and hasAnyAncestor(card)).performClick()
+            assertEquals(1, opened.size)
+            assertEquals(ShopeeSearch.uri(ShopeeSearch.keywords(chosenItem)), opened.single().data)
+            assertNotNull(opened.single().`package`)
             click("Add entire outfit to Builder")
             val chosen = builder.builder.value.selections
             assertTrue("Footwear" in chosen && ("Dresses" in chosen || "Bottoms" in chosen && "Tops" in chosen))

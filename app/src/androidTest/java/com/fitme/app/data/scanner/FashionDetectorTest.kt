@@ -1,6 +1,7 @@
 package com.fitme.app.data.scanner
 
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.graphics.Rect
 import android.net.Uri
@@ -46,8 +47,21 @@ class FashionDetectorTest {
             file.outputStream().use { bitmap.compress(Bitmap.CompressFormat.JPEG,90,it) }
             val result = FashionDetector(app).detect(file)
             assertTrue(result.warning!!.contains("dark"))
-            assertTrue(result.pieces.none { !it.needsConfirmation })
+            assertTrue(result.pieces.isEmpty())
         } finally { bitmap.recycle(); file.delete() }
+    }
+
+    @Test fun heavilyBlurredPhotoWithholdsColorsAndRequiresConfirmation() = runBlocking {
+        val file = File.createTempFile("blurred", ".jpg", app.cacheDir)
+        val original = instrumentation.context.assets.open("outfits/layers.jpg").use { BitmapFactory.decodeStream(it)!! }
+        val tiny = Bitmap.createScaledBitmap(original, 8, 8, true)
+        val blurred = Bitmap.createScaledBitmap(tiny, 512, 512, true)
+        try {
+            file.outputStream().use { blurred.compress(Bitmap.CompressFormat.JPEG, 90, it) }
+            val result = FashionDetector(app).detect(file)
+            assertNotNull(result.warning)
+            assertTrue(result.pieces.all { it.needsConfirmation && it.color == null })
+        } finally { original.recycle(); tiny.recycle(); blurred.recycle(); file.delete() }
     }
 
     @Test fun estimatesOnlyDominantUnobstructedColorsAndFlagsLowDetail() {

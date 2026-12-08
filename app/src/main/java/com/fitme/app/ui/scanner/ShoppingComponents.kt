@@ -1,14 +1,8 @@
 package com.fitme.app.ui.scanner
 
-import android.content.ActivityNotFoundException
-import android.content.Context
-import android.content.Intent
-import androidx.browser.customtabs.CustomTabsIntent
 import androidx.core.net.toUri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Favorite
@@ -29,29 +23,8 @@ import androidx.compose.runtime.setValue
 import java.net.URI
 
 object ShopeeSearch {
-    fun keywords(item: com.fitme.app.data.local.ClothingItemEntity): String {
-        val type = GarmentType.fromCatalog(item)
-        val name = item.name.trim()
-        val typeWords = if (type.aliases.any { name.contains(it, true) }) "" else type.title
-        return listOf(item.color, name, typeWords).flatMap { it.split(Regex("\\s+")) }
-            .filter(String::isNotBlank).distinctBy(String::lowercase).joinToString(" ")
-    }
-
-    fun uri(keywords: String): android.net.Uri = android.net.Uri.Builder().scheme("https").authority("shopee.ph")
-        .appendPath("search").appendQueryParameter("keyword", keywords.trim().take(200)).build()
-}
-
-internal fun openShoppingLink(context: Context, url: String, onError: (String) -> Unit) {
-    if (!ShoppingSearch.safeWebUrl(url)) { onError("This shopping link is invalid."); return }
-    val uri = url.toUri()
-    try {
-        context.startActivity(Intent(Intent.ACTION_VIEW, uri).addCategory(Intent.CATEGORY_BROWSABLE))
-        return
-    } catch (_: ActivityNotFoundException) { /* Try a browser below. */ }
-      catch (_: SecurityException) { /* The selected handler is restricted. */ }
-    try { CustomTabsIntent.Builder().build().launchUrl(context, uri) }
-    catch (_: ActivityNotFoundException) { onError("No app could open the link. Copy it to open on another device.") }
-    catch (_: SecurityException) { onError("Your device could not open this link. You can copy it instead.") }
+    fun keywords(item: com.fitme.app.data.local.ClothingItemEntity): String = ShoppingSearch.catalogKeywords(item)
+    fun uri(keywords: String): android.net.Uri = ShoppingSearch.shopeeUrl(keywords).toUri()
 }
 
 @Composable
@@ -59,14 +32,35 @@ internal fun ShopeeButton(keywords: String) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val url = androidx.compose.runtime.remember(keywords) { ShopeeSearch.uri(keywords).toString() }
     var error by androidx.compose.runtime.remember(url) { androidx.compose.runtime.mutableStateOf<String?>(null) }
-    TextButton(onClick = { openShoppingLink(context, url) { error = it } }) { Text("Find on Shopee") }
+    var copyMenu by androidx.compose.runtime.remember(url) { androidx.compose.runtime.mutableStateOf(false) }
+    fun open() { error = null; openShoppingLink(context, url) { error = it } }
+    fun copy(value: String, label: String) {
+        context.getSystemService(android.content.ClipboardManager::class.java)
+            ?.setPrimaryClip(android.content.ClipData.newPlainText(label, value))
+        android.widget.Toast.makeText(context, "$label copied", android.widget.Toast.LENGTH_SHORT).show()
+        error = null
+    }
+    Column {
+        Text("Shopee Philippines · Search results", style = MaterialTheme.typography.labelSmall)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            TextButton(onClick = ::open) { Text("Search on Shopee") }
+            Box {
+                TextButton(onClick = { copyMenu = true }) { Text("Copy search") }
+                DropdownMenu(expanded = copyMenu, onDismissRequest = { copyMenu = false }) {
+                    DropdownMenuItem(text = { Text("Copy search link") }, onClick = {
+                        copyMenu = false; copy(url, "Search link")
+                    })
+                    DropdownMenuItem(text = { Text("Copy keywords") }, onClick = {
+                        copyMenu = false; copy(keywords, "Search keywords")
+                    })
+                }
+            }
+        }
+    }
     error?.let { message ->
-        AlertDialog(onDismissRequest = { error = null }, title = { Text("Shopping link unavailable") }, text = { Text(message) },
-            confirmButton = { TextButton(onClick = {
-                context.getSystemService(android.content.ClipboardManager::class.java)
-                    ?.setPrimaryClip(android.content.ClipData.newPlainText("Shopee search",url))
-                error = null
-            }) { Text("Copy link") } },
+        AlertDialog(onDismissRequest = { error = null }, title = { Text("Shopping link unavailable") },
+            text = { Column { Text(message); TextButton(onClick = { copy(url, "Search link") }) { Text("Copy link") } } },
+            confirmButton = { TextButton(onClick = ::open) { Text("Try again") } },
             dismissButton = { TextButton(onClick = { error = null }) { Text("Close") } })
     }
 }

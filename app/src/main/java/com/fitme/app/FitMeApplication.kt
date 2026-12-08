@@ -16,8 +16,16 @@ class FitMeApplication : Application() {
         java.io.File(cacheDir, "style_scans").listFiles()?.forEach { it.delete() }
     }
     val firebase by lazy { com.fitme.app.data.firebase.FirebaseServices(applicationContext) }
-    val authRepository: AuthRepository by lazy { AuthRepository(firebase.auth, firebase.firestore,
-        com.fitme.app.data.repository.LogoutStore(applicationContext, com.google.firebase.FirebaseApp.DEFAULT_APP_NAME)) }
+    val authRepository: AuthRepository by lazy {
+        AuthRepository(
+            firebase.auth,
+            firebase.firestore,
+            com.fitme.app.data.repository.LogoutStore(
+                applicationContext,
+                com.google.firebase.FirebaseApp.DEFAULT_APP_NAME,
+            ),
+        )
+    }
 
     val settingsRepository: SettingsRepository by lazy {
         SettingsRepository(applicationContext, authRepository, firebase.firestore)
@@ -27,10 +35,10 @@ class FitMeApplication : Application() {
         Room.databaseBuilder(
             applicationContext,
             FitMeDatabase::class.java,
-            "fitme_catalog.db"
+            "fitme_catalog.db",
         ).addMigrations(
             FitMeDatabase.MIGRATION_1_2,
-            FitMeDatabase.MIGRATION_2_3
+            FitMeDatabase.MIGRATION_2_3,
         ).build()
     }
 

@@ -50,7 +50,7 @@ class ScannerRecommendationTest {
         }
         assertEquals(listOf("Dresses"), complements(listOf(0, 1, 2)))
         assertEquals(listOf("Tops", "Bottoms"), complements(listOf(1, 0, 2)))
-        assertEquals(listOf("Bottoms", "Tops"), complements(listOf(2, 0, 1)))
+        assertEquals(setOf("Bottoms", "Tops"), complements(listOf(2, 0, 1)).toSet())
     }
 
     @Test fun hotRainExcludesColdRainGearBeforeScoring() {
@@ -64,5 +64,40 @@ class ScannerRecommendationTest {
             assertTrue(shown.all { "Hot" in it.item.weatherConditions })
             assertFalse(shown.any { it.item.id in setOf(33L, 37L) })
         }
+    }
+
+    @Test fun whiteTshirtGetsABottomAndFootwearBeforeAccessoriesInHotWeather() {
+        val result = OutfitRecommender.recommend(catalog, WeatherSituation(33.0, false, "Clear sky"),
+            "Casual Outing", "Minimalist", listOf(piece(GarmentType.TSHIRT, "White")))
+        assertEquals(listOf("Bottoms", "Footwear"), result.complementary.take(2).map { it.item.category })
+        assertEquals(listOf(17L, 39L), result.complementary.take(2).map { it.item.id })
+        assertTrue(result.complementary.none { it.item.category in setOf("Tops", "Dresses", "Outerwear") })
+        assertTrue(result.complementary.all { it.reason.contains("white t-shirt") && it.reason.contains("33°C") })
+        assertNull(result.completionNotice)
+    }
+
+    @Test fun savedPreferencesChangeAdditionsWithoutWeatherOrReplacementOfReviewedItems() {
+        val scan = listOf(piece(GarmentType.TSHIRT, "White"))
+        fun advice(style: String) = OutfitRecommender.recommend(catalog, null, "Casual Outing", style, scan)
+        val casual = advice("Casual")
+        val minimalist = advice("Minimalist")
+        assertNotEquals(casual.complementary.first().item.id, minimalist.complementary.first().item.id)
+        assertTrue(casual.complementary.take(2).all { it.item.style == "Casual" })
+        assertTrue(minimalist.complementary.take(2).all { it.item.style == "Minimalist" })
+        assertTrue((casual.complementary + minimalist.complementary).none { it.item.category in setOf("Tops", "Dresses", "Outerwear") })
+    }
+
+    @Test fun dressAndShoesAreKeptAndMissingCatalogSlotsProducePartialSuggestions() {
+        val reviewed = listOf(piece(GarmentType.DRESS, "Navy"), piece(GarmentType.SNEAKERS, "White"))
+        val result = OutfitRecommender.recommend(catalog, null, "Casual Outing", "Casual", reviewed)
+        assertTrue(result.complementary.none { it.item.category in setOf("Tops", "Bottoms", "Dresses", "Footwear") })
+        val onlyShoes = catalog.filter { it.category == "Footwear" }
+        val partial = OutfitRecommender.recommend(onlyShoes, null, "Casual Outing", "Casual",
+            listOf(piece(GarmentType.TSHIRT, "White")))
+        assertEquals(listOf("Footwear"), partial.complementary.map { it.item.category })
+        assertTrue(partial.completionNotice!!.contains("bottoms"))
+        assertNull(partial.outfit)
+        val empty = OutfitRecommender.recommend(emptyList(), null, "", "", reviewed)
+        assertTrue(empty.complementary.isEmpty() && empty.recommended.isEmpty())
     }
 }

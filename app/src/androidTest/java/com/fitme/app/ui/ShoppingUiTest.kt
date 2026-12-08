@@ -1,43 +1,102 @@
 package com.fitme.app.ui
 
 import android.content.ActivityNotFoundException
+import android.content.ClipboardManager
 import android.content.ContextWrapper
 import android.content.Intent
-import androidx.test.platform.app.InstrumentationRegistry
-import com.fitme.app.data.local.CatalogSeed
-import com.fitme.app.ui.scanner.ShopeeSearch
-import com.fitme.app.ui.scanner.openShoppingLink
+import androidx.compose.ui.test.*
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import com.fitme.app.UiTestActivity
+import com.fitme.app.ui.scanner.*
+import com.fitme.app.ui.theme.FitMeTheme
 import org.junit.Assert.*
+import org.junit.Rule
 import org.junit.Test
 
 class ShoppingUiTest {
-    private val context get() = InstrumentationRegistry.getInstrumentation().targetContext
-    @Test fun encodedSearchUsesOneKeywordAndLetsAndroidChooseTheApp() {
+    @get:Rule val compose = createAndroidComposeRule<UiTestActivity>()
+
+    @Test fun encodedSearchUsesOneKeywordAndExplicitBrowser() {
         val value = "Blue & white T-shirt / café + 50%"
         val uri = ShopeeSearch.uri(value)
-        assertEquals("https", uri.scheme); assertEquals("shopee.ph",uri.host); assertEquals("/search",uri.path)
-        assertEquals(setOf("keyword"),uri.queryParameterNames); assertEquals(value,uri.getQueryParameter("keyword"))
-        assertFalse(uri.toString().contains(" "))
+        assertEquals("https", uri.scheme)
+        assertEquals("shopee.ph", uri.host)
+        assertEquals("/search", uri.path)
+        assertEquals(setOf("keyword"), uri.queryParameterNames)
+        assertEquals(value, uri.getQueryParameter("keyword"))
         val intents = mutableListOf<Intent>()
-        openShoppingLink(object : ContextWrapper(context) { override fun startActivity(intent: Intent) { intents += intent } },
-            uri.toString()) { fail(it) }
-        val intent = intents.single()
-        assertEquals(Intent.ACTION_VIEW,intent.action); assertNull(intent.`package`); assertEquals(uri,intent.data)
-        val catalogQuery = ShopeeSearch.keywords(CatalogSeed.items.first { it.id == 14L }).lowercase()
-        assertEquals(1,Regex("black").findAll(catalogQuery).count()); assertTrue("trousers" in catalogQuery)
+        val context = object : ContextWrapper(compose.activity) {
+            override fun startActivity(intent: Intent) { intents += intent }
+        }
+        ShoppingLinkLauncher(context, { true }, { listOf("browser.one", "browser.two") }, { "browser.two" })
+            .open(uri.toString()) { fail(it) }
+        assertEquals(Intent.ACTION_VIEW, intents.single().action)
+        assertEquals("browser.two", intents.single().`package`)
+        assertEquals(uri, intents.single().data)
+        assertTrue(intents.single().hasCategory(Intent.CATEGORY_BROWSABLE))
     }
 
-    @Test fun triesBrowserFallbackAndReportsMissingHandlers() {
-        val uri = ShopeeSearch.uri("Black dress").toString()
-        var attempts = 0
-        var error: String? = null
-        val noHandler = object : ContextWrapper(context) {
-            override fun startActivity(intent: Intent) { attempts++; throw ActivityNotFoundException() }
-            override fun startActivity(intent: Intent, options: android.os.Bundle?) { attempts++; throw ActivityNotFoundException() }
+    @Suppress("DEPRECATION")
+    @Test fun chooserContainsOnlyBrowsersEvenWhenShopeeIsTheDefaultLinkHandler() {
+        val uri = ShopeeSearch.uri("White shirt")
+        val chooser = shopeeBrowserIntent(uri, listOf("browser.one", "browser.two"), "com.shopee.ph")!!
+        assertEquals(Intent.ACTION_CHOOSER, chooser.action)
+        val first = chooser.getParcelableExtra<Intent>(Intent.EXTRA_INTENT)!!
+        val others = chooser.getParcelableArrayExtra(Intent.EXTRA_INITIAL_INTENTS)!!.map { it as Intent }
+        val choices = listOf(first) + others
+        assertEquals(setOf("browser.one", "browser.two"), choices.map { it.`package` }.toSet())
+        assertTrue(choices.all { it.data == uri && it.action == Intent.ACTION_VIEW })
+    }
+
+    @Test fun restrictedDefaultFallsBackToAnotherBrowserAndUnavailableBrowsersReportRecovery() {
+        val intents = mutableListOf<Intent>()
+        var rejectAll = false
+        val context = object : ContextWrapper(compose.activity) {
+            override fun startActivity(intent: Intent) {
+                intents += intent
+                if (intent.`package` == "browser.one") throw SecurityException()
+                if (rejectAll) throw ActivityNotFoundException()
+            }
         }
-        openShoppingLink(noHandler,uri) { error = it }
-        assertEquals(2,attempts); assertTrue(error!!.contains("Copy"))
-        openShoppingLink(noHandler,"file:///private.txt") { error = it }
-        assertEquals(2,attempts); assertTrue(error!!.contains("invalid"))
+        val launcher = ShoppingLinkLauncher(context, { true }, { listOf("browser.one", "browser.two") }, { "browser.one" })
+        launcher.open(ShopeeSearch.uri("Black dress").toString()) { fail(it) }
+        assertEquals(listOf("browser.one", "browser.two"), intents.map { it.`package` })
+        rejectAll = true
+        var error: String? = null
+        launcher.open(ShopeeSearch.uri("Black dress").toString()) { error = it }
+        assertTrue(error!!.contains("copy", ignoreCase = true))
+        val attempts = intents.size
+        launcher.open("file:///private.txt") { error = it }
+        assertEquals(attempts, intents.size)
+        assertTrue(error!!.contains("invalid"))
+    }
+
+    @Test fun offlineAndMissingBrowserDoNotPretendToOpenResults() {
+        var attempts = 0
+        val context = object : ContextWrapper(compose.activity) {
+            override fun startActivity(intent: Intent) { attempts++ }
+        }
+        val url = ShopeeSearch.uri("White tee").toString()
+        var error: String? = null
+        ShoppingLinkLauncher(context, { false }, { listOf("browser.one") }, { "browser.one" })
+            .open(url) { error = it }
+        assertTrue(error!!.contains("offline"))
+        ShoppingLinkLauncher(context, { true }, { emptyList() }, { null }).open(url) { error = it }
+        assertTrue(error!!.contains("No browser"))
+        assertEquals(0, attempts)
+    }
+
+    @Test fun searchLabelAndCopyActionsRemainAvailableWithoutLaunchingAnything() {
+        val keywords = "Cream Linen Summer Shorts Minimalist"
+        compose.setContent { FitMeTheme(false) { ShopeeButton(keywords) } }
+        compose.onNodeWithText("Shopee Philippines · Search results").assertIsDisplayed()
+        compose.onNodeWithText("Search on Shopee").assertIsDisplayed()
+        compose.onNodeWithText("Copy search").performClick()
+        compose.onNodeWithText("Copy search link").performClick()
+        val clipboard = compose.activity.getSystemService(ClipboardManager::class.java)
+        compose.runOnIdle { assertEquals(ShopeeSearch.uri(keywords).toString(), clipboard.primaryClip!!.getItemAt(0).text.toString()) }
+        compose.onNodeWithText("Copy search").performClick()
+        compose.onNodeWithText("Copy keywords").performClick()
+        compose.runOnIdle { assertEquals(keywords, clipboard.primaryClip!!.getItemAt(0).text.toString()) }
     }
 }

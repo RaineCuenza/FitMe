@@ -21,7 +21,6 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -90,7 +89,7 @@ private val bottomTabs = listOf(
     FitTab("explore", "Explore", Icons.Outlined.Search),
     FitTab("builder", "Builder", Icons.Outlined.AutoAwesome),
     FitTab("favorites", "Favorites", Icons.Outlined.FavoriteBorder),
-    FitTab("profile", "Profile", Icons.Outlined.PersonOutline)
+    FitTab("profile", "Profile", Icons.Outlined.PersonOutline),
 )
 
 @Composable
@@ -101,9 +100,14 @@ fun FitMeApp(
     val authState by authViewModel.state.collectAsStateWithLifecycle()
     val preferences by settingsViewModel.preferences.collectAsStateWithLifecycle()
     val settingsError by settingsViewModel.saveError.collectAsStateWithLifecycle()
-    if (settingsError != null) AlertDialog(onDismissRequest = settingsViewModel::dismissSaveError,
-        title = { Text("Preferences") }, text = { Text(settingsError.orEmpty()) },
-        confirmButton = { TextButton(onClick = settingsViewModel::dismissSaveError) { Text("OK") } })
+    if (settingsError != null) {
+        AlertDialog(
+            onDismissRequest = settingsViewModel::dismissSaveError,
+            title = { Text("Preferences") },
+            text = { Text(settingsError.orEmpty()) },
+            confirmButton = { TextButton(onClick = settingsViewModel::dismissSaveError) { Text("OK") } }
+        )
+    }
 
     val accountScope: AccountScopeModel = viewModel()
     val activeUser = (authState as? AuthState.Authenticated)?.user

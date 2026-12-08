@@ -26,9 +26,13 @@ import kotlin.math.roundToInt
 
 data class ImageAnalysis(val pieces: List<ScanPiece>, val warning: String?)
 
+fun interface OutfitDetector {
+    suspend fun detect(file: File): ImageAnalysis
+}
+
 /** Runs only against the local, oriented image. One interpreter at a time bounds native memory. */
-class FashionDetector(private val context: Context) {
-    suspend fun detect(file: File): ImageAnalysis = withContext(Dispatchers.Default) {
+class FashionDetector(private val context: Context) : OutfitDetector {
+    override suspend fun detect(file: File): ImageAnalysis = withContext(Dispatchers.Default) {
         inference.withLock {
             coroutineContext.ensureActive()
             val source = BitmapFactory.decodeFile(file.path) ?: error("This photo could not be read.")

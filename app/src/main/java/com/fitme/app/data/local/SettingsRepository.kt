@@ -24,7 +24,7 @@ import kotlinx.coroutines.withTimeout
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.SetOptions
 
-private val Context.fitMeDataStore by preferencesDataStore(name = "fitme_settings")
+val Context.fitMeDataStore by preferencesDataStore(name = "fitme_settings")
 
 data class UserPreferences(
     val darkMode: Boolean = false,

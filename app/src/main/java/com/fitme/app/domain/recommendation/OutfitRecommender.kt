@@ -23,7 +23,7 @@ data class RecommendationWeights(val weather: Double = .35, val style: Double = 
 
 data class RankedGarment(val item: ClothingItemEntity, val score: Double, val reason: String)
 data class OutfitAdvice(val assessment: String, val outfit: OutfitSuggestion?, val recommended: List<RankedGarment>,
-    val similar: List<RankedGarment>, val complementary: List<RankedGarment>)
+    val similar: List<RankedGarment>, val complementary: List<RankedGarment>, val completionNotice: String? = null)
 
 object OutfitRecommender {
     fun describe(weather: WeatherResponse): WeatherSituation? {
@@ -61,25 +61,52 @@ object OutfitRecommender {
             val match = GarmentType.fromCatalog(entry.item)
             types.any { it.slot == match.slot && it.family == match.family }
         }.take(4).map { it.copy(reason = "Resembles your reviewed ${GarmentType.fromCatalog(it.item).slot.lowercase()}. ${it.reason}") }
-        val reserved = mutableSetOf<String>()
-        fun reserve(slot: String) {
-            reserved.add(slot)
-            when (slot) {
-                "Dresses" -> reserved.addAll(listOf("Tops", "Bottoms"))
-                "Tops", "Bottoms" -> reserved.add("Dresses")
+        val completion = complete(ranked, weather, reviewed)
+        return OutfitAdvice(assess(catalog, weather, occasion, styles, reviewed), outfit, recommended, similar,
+            completion.first, completion.second)
+    }
+
+    /** Keep the reviewed garments; fill essential slots before considering optional additions. */
+    private fun complete(ranked: List<RankedGarment>, weather: WeatherSituation?, pieces: List<ScanPiece>)
+        : Pair<List<RankedGarment>, String?> {
+        if (pieces.isEmpty()) return emptyList<RankedGarment>() to "Review at least one clothing item first."
+        val occupied = pieces.map { it.type.slot }.toSet()
+        val best = ranked.groupBy { it.item.category }.mapValues { it.value.first() }
+        val selected = mutableListOf<RankedGarment>()
+        val missing = mutableListOf<String>()
+        fun fill(slot: String) {
+            if (slot in occupied) return
+            val item = best[slot]
+            if (item != null) selected += item else missing += slot.lowercase()
+        }
+        when {
+            "Dresses" in occupied -> Unit
+            "Tops" in occupied || "Bottoms" in occupied -> { fill("Tops"); fill("Bottoms") }
+            else -> {
+                val bases = buildList {
+                    best["Dresses"]?.let { add(listOf(it)) }
+                    val top = best["Tops"]
+                    val bottom = best["Bottoms"]
+                    if (top != null && bottom != null) add(listOf(top, bottom))
+                }
+                val base = bases.sortedWith(compareByDescending<List<RankedGarment>> { entries ->
+                    entries.map { it.score }.average()
+                }.thenBy { entries -> entries.minOf { it.item.id } }).firstOrNull()
+                if (base != null) selected += base else { fill("Tops"); fill("Bottoms") }
             }
         }
-        types.forEach { reserve(it.slot) }
-        val complementary = buildList {
-            for (entry in ranked) {
-                val slot = entry.item.category
-                if (slot in reserved) continue
-                reserve(slot)
-                add(entry.copy(reason = "Adds ${slot.lowercase()} to your outfit. ${entry.reason}"))
-                if (size == 3) break
-            }
+        fill("Footwear")
+        fun optional(slot: String) {
+            if (selected.size < 3 && slot !in occupied) best[slot]?.let { selected += it }
         }
-        return OutfitAdvice(assess(catalog, weather, occasion, styles, reviewed), outfit, recommended, similar, complementary)
+        if (weather != null && layerUseful(weather)) optional("Outerwear")
+        optional("Accessories")
+        val anchor = pieces.take(2).joinToString(" and ") { it.name.lowercase() }
+        val additions = selected.map { it.copy(reason = "Adds ${it.item.category.lowercase()} alongside your $anchor. ${it.reason}") }
+        val notice = missing.takeIf { it.isNotEmpty() }?.let {
+            "No suitable ${it.joinToString(" or ")} are available in the catalog for this occasion and weather. Use the available suggestions or adjust your occasion."
+        }
+        return additions to notice
     }
 
     private fun rank(catalog: List<ClothingItemEntity>, weather: WeatherSituation?, occasion: String, styles: String,

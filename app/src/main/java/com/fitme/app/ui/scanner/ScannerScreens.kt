@@ -21,6 +21,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -94,8 +95,13 @@ fun ScannerScreen(vm: ScannerViewModel, catalog: List<ClothingItemEntity>, weath
                     Text(it, Modifier.padding(14.dp))
                 } } }
                 if (state.step == ScanStep.REVIEW) {
-                    item { Text(if (state.pieces.isEmpty()) "No clothing was identified. Add an item manually or try a closer photo."
-                        else "Review each item. Confirm uncertain types, or choose a more specific name and color.") }
+                    item { Text(if (state.pieces.isNotEmpty())
+                        "Review each item. Confirm uncertain types, or choose a more specific name and color."
+                    else when (state.outcome) {
+                        ScanOutcome.NO_CLOTHING -> "No recognizable clothing was found. Retake a clearer photo with the outfit visible, or add the items you can see manually."
+                        ScanOutcome.FAILED -> "You can still add clothing manually or retake the photo. No automatic results were used."
+                        else -> "No reviewed items remain. Add clothing manually or retake the photo."
+                    }) }
                 }
                 items(state.pieces, key = { it.id }) { piece ->
                     PieceCard(piece, state.pieces.indexOf(piece) + 1, state.step == ScanStep.REVIEW,
@@ -115,19 +121,25 @@ fun ScannerScreen(vm: ScannerViewModel, catalog: List<ClothingItemEntity>, weath
                         item { Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)) {
                             Text(result.assessment, Modifier.fillMaxWidth().padding(16.dp))
                         } }
-                        item { FitSection("Recommended for you") }
+                        item { FitSection("Complete your look") }
+                        item { Text("Keep your reviewed items and add these catalog pieces.") }
+                        result.completionNotice?.let { notice -> item { Text(notice) } }
+                        if (result.complementary.isEmpty() && result.completionNotice == null)
+                            item { Text("There are no suitable additions for the reviewed outfit. You can explore similar pieces below.") }
+                        items(result.complementary, key = { "complete-${it.item.id}" }) {
+                            RecommendationCard(it, onAdd, Modifier.testTag("completion-${it.item.id}"))
+                        }
+                        item { FitSection("Similar to your outfit") }
+                        if (result.similar.isEmpty()) item { Text("There are no similar catalog pieces that meet these preferences.") }
+                        items(result.similar, key = { "similar-${it.item.id}" }) { RecommendationCard(it,onAdd) }
+                        item { FitSection("Alternative catalog outfit") }
+                        item { Text("A separate full outfit from the catalog, ready for Builder or Favorites.") }
                         if (result.outfit == null) item { Text("The catalog has no complete outfit for these conditions and occasion.") }
                         items(result.recommended, key = { "outfit-${it.item.id}" }) { RecommendationCard(it, onAdd) }
                         result.outfit?.let { outfit -> item {
                             FitPrimaryButton("Add entire outfit to Builder", Modifier.fillMaxWidth()) { onBuild(outfit) }
                             TextButton(onClick = { onSave(outfit) }) { Text("Save outfit to Favorites") }
                         } }
-                        item { FitSection("Similar to your outfit") }
-                        if (result.similar.isEmpty()) item { Text("There are no similar catalog pieces that meet these preferences.") }
-                        items(result.similar, key = { "similar-${it.item.id}" }) { RecommendationCard(it,onAdd) }
-                        item { FitSection("Complete your look") }
-                        if (result.complementary.isEmpty()) item { Text("There are no suitable additions for the reviewed outfit.") }
-                        items(result.complementary, key = { "complete-${it.item.id}" }) { RecommendationCard(it,onAdd) }
                         item {
                             Text("Scan history saves the reviewed descriptions to your account. The photo stays on this device.",
                                 style = MaterialTheme.typography.bodySmall)
@@ -137,7 +149,9 @@ fun ScannerScreen(vm: ScannerViewModel, catalog: List<ClothingItemEntity>, weath
                         }
                     }
                 }
-                item { OutlinedButton(onClick = vm::newScan, modifier = Modifier.fillMaxWidth()) { Text("Scan Again") } }
+                item { OutlinedButton(onClick = vm::newScan, modifier = Modifier.fillMaxWidth()) {
+                    Text(if (state.step == ScanStep.REVIEW) "Retake Photo" else "Scan Again")
+                } }
             }
         }
     }
@@ -262,8 +276,8 @@ private fun EditorMenu(label: String, value: String, options: List<String>, onSe
 }
 
 @Composable
-private fun RecommendationCard(entry: RankedGarment, onAdd: (ClothingItemEntity) -> Unit) {
-    OutlinedCard(Modifier.fillMaxWidth()) {
+private fun RecommendationCard(entry: RankedGarment, onAdd: (ClothingItemEntity) -> Unit, modifier: Modifier = Modifier) {
+    OutlinedCard(modifier.fillMaxWidth()) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 FitItemArt(entry.item, Modifier.size(76.dp).clip(RoundedCornerShape(12.dp)))

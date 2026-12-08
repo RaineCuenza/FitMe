@@ -16,9 +16,11 @@ import java.security.MessageDigest
 import java.util.UUID
 
 enum class ScanStep { CAMERA, PREVIEW, REVIEW, RESULTS, ARCHIVE }
+enum class ScanOutcome { DETECTED, NO_CLOTHING, FAILED }
 
 data class ScannerState(
     val step: ScanStep = ScanStep.CAMERA, val photo: File? = null, val pieces: List<ScanPiece> = emptyList(),
+    val outcome: ScanOutcome? = null,
     val warning: String? = null, val busy: Boolean = false, val activity: String = "",
     val error: String? = null, val notice: String? = null, val record: ScanRecord? = null,
     val history: List<ScanRecord> = emptyList(), val favorites: List<SavedProduct> = emptyList(),
@@ -26,10 +28,10 @@ data class ScannerState(
     val historyError: String? = null, val favoritesError: String? = null, val historySaved: Boolean = false
 )
 
-class ScannerViewModel(application: Application) : AndroidViewModel(application) {
+class ScannerViewModel internal constructor(application: Application, private val detector: OutfitDetector) : AndroidViewModel(application) {
+    constructor(application: Application) : this(application, FashionDetector(application))
     private val app = application as FitMeApplication
     val images = ImageProcessor(application)
-    private val detector = FashionDetector(application)
     private val cloud = StyleCloudRepository(app.firebase.firestore, app.authRepository)
     private val mutableState = MutableStateFlow(ScannerState())
     val state = mutableState.asStateFlow()
@@ -61,7 +63,8 @@ class ScannerViewModel(application: Application) : AndroidViewModel(application)
                 val prepared = images.prepare(uri)
                 state.value.photo?.delete()
                 scanId = UUID.randomUUID().toString()
-                mutableState.update { it.copy(photo = prepared, step = ScanStep.PREVIEW, pieces = emptyList(), warning = null, historySaved = false) }
+                mutableState.update { it.copy(photo = prepared, step = ScanStep.PREVIEW, pieces = emptyList(), outcome = null,
+                    warning = null, record = null, historySaved = false) }
             } catch (e: Exception) {
                 if (e is CancellationException) throw e
                 showError(if (e is IllegalArgumentException) e.message ?: "Choose a supported photo." else "This image could not be opened. Choose another photo.")
@@ -81,11 +84,15 @@ class ScannerViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun analyze() {
+        if (state.value.step != ScanStep.PREVIEW) return
         val file = state.value.photo ?: return
         perform("Analyzing your outfit…") {
             try {
                 val result = detector.detect(file)
-                mutableState.update { it.copy(step = ScanStep.REVIEW, pieces = result.pieces, warning = result.warning, historySaved = false) }
+                currentCoroutineContext().ensureActive()
+                mutableState.update { it.copy(step = ScanStep.REVIEW, pieces = result.pieces,
+                    outcome = if (result.pieces.isEmpty()) ScanOutcome.NO_CLOTHING else ScanOutcome.DETECTED,
+                    warning = result.warning, historySaved = false) }
             } catch (e: Exception) {
                 if (e is CancellationException) throw e
                 manualReview("Automatic recognition could not finish. Add clothing manually or retake the photo.")
@@ -97,11 +104,13 @@ class ScannerViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
-    private fun manualReview(message: String) {
-        mutableState.update { it.copy(step = ScanStep.REVIEW, pieces = emptyList(), warning = message, historySaved = false) }
+    private suspend fun manualReview(message: String) {
+        currentCoroutineContext().ensureActive()
+        mutableState.update { it.copy(step = ScanStep.REVIEW, pieces = emptyList(), outcome = ScanOutcome.FAILED,
+            warning = message, historySaved = false) }
     }
     fun edit(id: String?, type: GarmentType, color: String?) {
-        if (state.value.step != ScanStep.REVIEW || (color != null && color !in GarmentColors.choices)) return
+        if (state.value.busy || state.value.step != ScanStep.REVIEW || (color != null && color !in GarmentColors.choices)) return
         mutableState.update { current ->
             val pieces = if (id == null && current.pieces.size < 20) {
                 current.pieces + ScanPiece(UUID.randomUUID().toString(), type, color)
@@ -114,10 +123,16 @@ class ScannerViewModel(application: Application) : AndroidViewModel(application)
             current.copy(pieces = pieces, historySaved = false, notice = null)
         }
     }
-    fun remove(id: String) { mutableState.update { it.copy(pieces = it.pieces.filterNot { p -> p.id == id }, historySaved = false) } }
-    fun review() { mutableState.update { it.copy(step = ScanStep.REVIEW, notice = null) } }
+    fun remove(id: String) {
+        if (state.value.busy || state.value.step != ScanStep.REVIEW) return
+        mutableState.update { it.copy(pieces = it.pieces.filterNot { p -> p.id == id }, historySaved = false) }
+    }
+    fun review() {
+        if (!state.value.busy && state.value.step == ScanStep.RESULTS)
+            mutableState.update { it.copy(step = ScanStep.REVIEW, notice = null) }
+    }
     fun finishReview() {
-        if (state.value.pieces.isNotEmpty() && state.value.pieces.none { it.needsConfirmation })
+        if (!state.value.busy && state.value.step == ScanStep.REVIEW && state.value.pieces.isNotEmpty() && state.value.pieces.none { it.needsConfirmation })
             mutableState.update { it.copy(step = ScanStep.RESULTS, error = null) }
     }
 
@@ -130,7 +145,7 @@ class ScannerViewModel(application: Application) : AndroidViewModel(application)
         }
         val analysis = OutfitAnalysis(AnalysisStatus.OK, advice.assessment.take(600), "Reviewed outfit",
             listOf(occasion).filter(String::isNotBlank), emptyList(), items,
-            advice.recommended.take(12).map { StylingRecommendation(it.item.name, it.reason, emptyList()) })
+            advice.complementary.take(12).map { StylingRecommendation(it.item.name, it.reason, emptyList()) })
         val record = ScanRecord(scanId, System.currentTimeMillis(), "YOLOS Fashionpedia 512", analysis)
         perform("Saving the text analysis…") {
             cloud.saveScan(record)
@@ -173,7 +188,7 @@ class ScannerViewModel(application: Application) : AndroidViewModel(application)
         cancel()
         state.value.photo?.delete()
         scanId = UUID.randomUUID().toString()
-        mutableState.update { it.copy(photo = null, step = ScanStep.CAMERA, pieces = emptyList(), warning = null,
+        mutableState.update { it.copy(photo = null, step = ScanStep.CAMERA, pieces = emptyList(), outcome = null, warning = null,
             record = null, historySaved = false, error = null, notice = null) }
     }
     fun showError(message: String) { mutableState.update { it.copy(error = message) } }

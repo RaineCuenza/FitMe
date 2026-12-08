@@ -47,12 +47,55 @@ Gradle uses AGP 8.13.2, Gradle 8.13, Kotlin 2.1.21 and JVM target 17. CameraX 1.
 1. Open **Home → Outfit scanner**. Capture an image with CameraX or choose one using the system picker. Camera permission is optional for gallery input. The preview offers crop, retake and **Analyze Outfit**.
 2. FITME strips metadata, rotates the image upright, and detects items locally. Review the numbered boxes and clothing cards. Confirm uncertain categories, correct colors, remove extra items and add missed pieces. Poor-quality or empty detections lead to manual entry or retake.
 3. **View recommendations** uses the same Room catalog that powers Explore. The assessment uses the current temperature and conditions, preferred occasion, style settings and reviewed pieces. Philippine weather is evaluated by temperature and rainfall. When weather is unavailable the other inputs still work.
-4. **Recommended for you** combines a dress or a top and bottom with footwear and an appropriate layer. **Similar to your outfit** matches reviewed clothing families. **Complete your look** fills compatible, unoccupied slots. Each card shows its catalog image and reason. Use Builder to add or replace one item or customize the whole look, or save the recommended look to Favorites.
-5. **Find on Shopee** opens a Philippines keyword search in an installed handler or browser. The keyword uses the reviewed item or catalog name, color and type. If Android cannot open it, the user can copy the link. Shopping is optional. Search URLs contain clothing terms only.
+4. **Complete your look** keeps the reviewed garments and fills missing base pieces and footwear first, then optional accessories or a weather-appropriate layer. A white T-shirt in hot weather can receive linen shorts and lightweight footwear from the actual catalog. Saved styles, occasion and reviewed colors influence the ranking. If weather is missing, recommendations continue; if a required slot has no suitable catalog item, available suggestions remain visible with an explanation. **Similar to your outfit** and **Alternative catalog outfit** appear below. Builder and Favorites still accept actual catalog pieces; reviewed photo items are not assigned invented catalog IDs.
+5. **Search on Shopee** opens a clearly labeled Philippines search in the default browser, or a browser chooser when no default is set. Catalog searches include the item's color, garment name/type and catalog style (for example, `Cream Linen Summer Shorts Minimalist`). **Copy search** offers the link or keywords even if a browser page fails. Offline and missing-browser errors offer retry/copy recovery. None of the current 48 catalog items has a verified product URL, so they all use searches; no prices or stock claims are generated.
+
+Recognition runs locally with the committed model and needs no new API key, account, paid service or model download. The existing Firebase sign-in remains the normal entry requirement. After sign-in, local recognition and catalog recommendations can work without a network; fresh weather, account synchronization and Shopee browsing require connectivity. Unclear categories must be confirmed, ambiguous colors remain unspecified, and all items are editable. Empty detections and model failures have distinct messages with **Retake Photo** and manual entry. Neither inserts sample results. Materials, brands and clothing styles are not inferred from the image.
 
 The scoring weights are configurable in `RecommendationWeights`. Weather contributes 35%, style 25%, occasion 20%, clothing compatibility 15% and color coordination 5%. The engine filters unsuitable items first, normalizes over available factors and uses catalog IDs to break ties. The catalog provides stable IDs, names, slots, color, style and occasion/weather tags, and local images. Empty sections explain when suitable catalog items are unavailable.
 
 The sanitized image and crops stay in private cache. Leaving the scanner, starting another scan or restarting the app clears them. Saving text history is an explicit action. Catalog tags supply style information and the detector has a separate review policy for each supported category. [Model, licenses, preprocessing and measured accuracy](tools/scanner/MODEL.md)
+
+### Test the scanner in Android Studio
+
+1. Open this root folder (the one containing this README and `app`), choose JDK 21 for Gradle, install SDK platform 36, and sync. Select the `app` run configuration and your emulator or phone.
+2. Run the app and sign in with your existing verified Firebase account. Finish onboarding if needed. Choose styles, an occasion and a location in the existing settings.
+3. Open **Home → Outfit scanner → Allow camera → Capture outfit → Analyze Outfit**. Keep a visible garment in frame. Confirm or correct each proposed type/color; add missing garments or remove wrong proposals. Tap **View recommendations**.
+4. Verify **Complete your look** adds missing categories and explains the choices. Tap **Search on Shopee** on a recommended card. Sign in to Shopee in the browser if Shopee requests it. Return to FitMe and try **Copy search → Copy keywords**.
+5. Repeat with camera permission denied (gallery should remain available), a blurry photo, and a photo with no clothes. While already signed in, disable Wi-Fi/mobile data and repeat analysis: local results should work with missing-weather guidance; shopping should offer an offline message and copying. Restore connectivity afterward.
+
+### Chrome shows a black screen in the emulator
+
+The inspected `Medium_Phone` AVD selected Lavapipe under automatic graphics. Chrome logged `Failed to initialize Skia for SharedContextState`. Cold-starting that same AVD with SwiftShader and Vulkan disabled restored Chrome rendering. This is an emulator graphics issue; allowing cleartext HTTP in the app does not address it. Preserve the current webcam settings and app data.
+
+Stop **Medium Phone** in Android Studio's Device Manager, wait for it to stop, then run this on macOS:
+
+```sh
+~/Library/Android/sdk/emulator/emulator -avd Medium_Phone -gpu swiftshader -feature -Vulkan -no-snapshot-load -no-snapshot-save
+```
+
+Leave that emulator running, select it as Android Studio's deployment target, and run `app`. Use this launch command again if the default emulator launch reproduces the issue. [Android emulator graphics troubleshooting](https://developer.android.com/studio/run/emulator-troubleshooting)
+
+The live Shopee search now renders a **Login Required** page on this emulator. FitMe cannot supply a Shopee session or bypass retailer login/traffic checks. Sign in to Shopee yourself, then reopen the search, or copy the link to a browser where you are already signed in. Product results and checkout were not verified behind that login requirement.
+
+### Focused scanner tests
+
+These suites use the real bundled model and test-only photographs, plus controlled failure cases. They do not require local Firebase emulators and do not clear your app data. The permission test needs camera permission revoked before the suite; the capture test grants it again.
+
+```sh
+./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug :app:assembleDebugAndroidTest --console=plain
+FITME_ADB="$HOME/Library/Android/sdk/platform-tools/adb"
+"$FITME_ADB" -s emulator-5554 install -r app/build/outputs/apk/debug/app-debug.apk
+"$FITME_ADB" -s emulator-5554 install -r app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+"$FITME_ADB" -s emulator-5554 shell pm revoke com.fitme.app android.permission.CAMERA
+"$FITME_ADB" -s emulator-5554 shell am instrument -w -r -e class com.fitme.app.ui.ScannerUiTest,com.fitme.app.data.scanner.FashionDetectorTest,com.fitme.app.data.scanner.ImageProcessorTest,com.fitme.app.ui.ScannerFailureTest,com.fitme.app.ui.ScannerWorkflowTest,com.fitme.app.ui.ShoppingUiTest com.fitme.app.test/androidx.test.runner.AndroidJUnitRunner
+```
+
+To exercise real inference and copy recovery without connectivity, turn off both Wi-Fi and mobile data on the emulator, then run the following separately. Restore their previous states afterward. The offline test is opt-in so it does not disrupt normal connected test runs.
+
+```sh
+"$FITME_ADB" -s emulator-5554 shell am instrument -w -r -e offline true -e class com.fitme.app.ui.ScannerOfflineTest com.fitme.app.test/androidx.test.runner.AndroidJUnitRunner
+```
 
 ## Database and architecture
 

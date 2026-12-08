@@ -40,6 +40,17 @@ import java.net.URLEncoder
 
 data class MarketplaceSearch(val marketplace: String, val keywords: String, val url: String)
 object ShoppingSearch {
+    fun catalogKeywords(item: com.fitme.app.data.local.ClothingItemEntity): String {
+        val type = GarmentType.fromCatalog(item)
+        val name = item.name.trim()
+        val typeWords = if (type.aliases.any { name.contains(it, ignoreCase = true) }) "" else type.title
+        return listOf(item.color, name, typeWords, item.style).flatMap { it.split(Regex("\\s+")) }
+            .filter(String::isNotBlank).distinctBy(String::lowercase).joinToString(" ")
+    }
+    fun shopeeUrl(keywords: String): String {
+        val query = keywords.replace(Regex("\\s+"), " ").trim().take(240)
+        return "https://shopee.ph/search?keyword=${URLEncoder.encode(query, "UTF-8")}"
+    }
     fun query(item: DetectedClothingItem): String = item.searchKeywords.joinToString(" ").trim()
         .ifBlank { "${item.color} ${item.name} ${item.silhouette}" }.replace(Regex("\\s+"), " ").take(240)
     fun links(item: DetectedClothingItem) = links(query(item))
@@ -48,7 +59,7 @@ object ShoppingSearch {
         if (query.isBlank()) return emptyList()
         val encoded = URLEncoder.encode(query, "UTF-8")
         return listOf(
-            MarketplaceSearch("Shopee Philippines", query, "https://shopee.ph/search?keyword=$encoded"),
+            MarketplaceSearch("Shopee Philippines", query, shopeeUrl(query)),
             MarketplaceSearch("Lazada Philippines", query, "https://www.lazada.com.ph/catalog/?q=$encoded"),
             MarketplaceSearch("Zalora Philippines", query, "https://www.zalora.com.ph/catalog/?q=$encoded"),
             MarketplaceSearch("Google Shopping", query, "https://www.google.com.ph/search?q=$encoded&udm=28")

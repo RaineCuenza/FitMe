@@ -3,7 +3,6 @@ package com.fitme.app.ui.wireframe
 import android.app.DatePickerDialog
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -31,8 +30,6 @@ import com.fitme.app.ui.viewmodel.OutfitViewModel
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 
-private val slots = listOf("Tops", "Bottoms", "Dresses", "Outerwear", "Footwear", "Accessories")
-
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable fun FitBuilder(vm: OutfitViewModel,onSelect:(String)->Unit,onSaved:(Long)->Unit) {
     val state by vm.builder.collectAsStateWithLifecycle()
@@ -54,24 +51,38 @@ private val slots = listOf("Tops", "Bottoms", "Dresses", "Outerwear", "Footwear"
             }
             FitSection("Your pieces")
             if(chosen.isEmpty()) Text("Build a look one piece at a time.",fontSize=12.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)
-            slots.forEach {category->
+            for (category in listOf("Tops", "Bottoms", "Dresses", "Outerwear", "Footwear", "Accessories")) {
                 // A dress is a full-body piece. Don't require separate tops and bottoms.
-                if((category=="Tops" || category=="Bottoms") && state.selections.containsKey("Dresses")) return@forEach
-                if(category=="Dresses" && (state.selections.containsKey("Tops") || state.selections.containsKey("Bottoms"))) return@forEach
-                val selected=catalog.firstOrNull { it.id==state.selections[category] }
-                Surface(onClick={onSelect(category)},shape=RoundedCornerShape(16.dp),color=MaterialTheme.colorScheme.surface,
-                    border=BorderStroke(1.dp,MaterialTheme.colorScheme.outlineVariant)) {
-                    Row(Modifier.fillMaxWidth().padding(8.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)) {
-                        if(selected!=null) FitItemArt(selected,Modifier.size(54.dp))
-                        else Box(Modifier.size(54.dp).background(MaterialTheme.colorScheme.primaryContainer,RoundedCornerShape(12.dp)),contentAlignment=Alignment.Center){Icon(Icons.Outlined.Add,null,tint=MaterialTheme.colorScheme.primary)}
+                if ((category == "Tops" || category == "Bottoms") && state.selections.containsKey("Dresses")) continue
+                if (category == "Dresses" && (state.selections.containsKey("Tops") || state.selections.containsKey("Bottoms"))) continue
+                val selected = catalog.firstOrNull { it.id == state.selections[category] }
+                Surface(
+                    onClick = { onSelect(category) },
+                    shape = RoundedCornerShape(16.dp),
+                    color = MaterialTheme.colorScheme.surface,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                ) {
+                    Row(
+                        Modifier.fillMaxWidth().padding(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        if (selected != null) FitItemArt(selected, Modifier.size(54.dp))
+                        else Box(
+                            Modifier.size(54.dp).background(MaterialTheme.colorScheme.primaryContainer, RoundedCornerShape(12.dp)),
+                            contentAlignment = Alignment.Center
+                        ) { Icon(Icons.Outlined.Add, null, tint = MaterialTheme.colorScheme.primary) }
                         Column(Modifier.weight(1f)) {
-                            Text(category.uppercase(),fontSize=10.sp,color=MaterialTheme.colorScheme.primary,letterSpacing=1.sp)
-                            Text(selected?.name ?: "Choose ${category.lowercase()}",fontSize=12.sp,fontWeight=FontWeight.SemiBold)
+                            Text(category.uppercase(), fontSize = 10.sp, color = MaterialTheme.colorScheme.primary, letterSpacing = 1.sp)
+                            Text(selected?.name ?: "Choose ${category.lowercase()}", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                         }
-                        Text(if(selected==null)"Add" else "Change",fontSize=11.sp,color=MaterialTheme.colorScheme.primary)
+                        Text(if (selected == null) "Add" else "Change", fontSize = 11.sp, color = MaterialTheme.colorScheme.primary)
                     }
                 }
-                if(selected!=null) TextButton(onClick={vm.removeCategory(category)},modifier=Modifier.align(Alignment.End)){Text("Remove ${category.lowercase()}",fontSize=11.sp)}
+                if (selected != null) TextButton(
+                    onClick = { vm.removeCategory(category) },
+                    modifier = Modifier.align(Alignment.End)
+                ) { Text("Remove ${category.lowercase()}", fontSize = 11.sp) }
             }
             state.error?.let{Text(it,color=MaterialTheme.colorScheme.error,fontSize=12.sp)}
             Spacer(Modifier.height(12.dp))

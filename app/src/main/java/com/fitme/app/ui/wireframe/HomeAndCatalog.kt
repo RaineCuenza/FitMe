@@ -29,8 +29,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.fitme.app.data.local.ClothingItemEntity
 import com.fitme.app.domain.recommendation.OutfitRecommender
 import com.fitme.app.domain.recommendation.WeatherSituation
-import com.fitme.app.ui.scanner.ShopeeButton
-import com.fitme.app.ui.scanner.ShopeeSearch
 import com.fitme.app.domain.recommendation.OutfitSuggestion
 import com.fitme.app.ui.components.FitMeLogo
 import com.fitme.app.ui.viewmodel.CatalogViewModel
@@ -289,7 +287,23 @@ private fun formatTemperature(value: Double?): String =
                 }
                 Text("An easy-to-style piece from FitMe's curated clothing collection. Pair it with other essentials to create a look.",fontSize=13.sp,lineHeight=20.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)
                 HorizontalDivider()
-                ShopeeButton(ShopeeSearch.keywords(item))
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = MaterialTheme.colorScheme.primaryContainer,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        Modifier.padding(14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Icon(Icons.Outlined.AutoAwesome, null, tint = MaterialTheme.colorScheme.primary)
+                        Column(Modifier.weight(1f)) {
+                            Text("Mix & Match Ready", fontWeight = FontWeight.SemiBold, fontSize = 13.sp, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                            Text("Add this piece to Outfit Builder to style it with your wardrobe.", fontSize = 11.sp, color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f))
+                        }
+                    }
+                }
                 listOf("Color" to item.color,"Style" to item.style,"Best for" to item.weatherConditions.joinToString(", "),"Occasions" to item.occasions.joinToString(", ")).forEach { (name,value)->
                     Row(Modifier.fillMaxWidth().padding(vertical=6.dp),horizontalArrangement=Arrangement.SpaceBetween){
                         Text(name,fontSize=12.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)

@@ -303,7 +303,26 @@ private fun FitMeNavigation(
                 ScannerScreen(scanner, wardrobe, situation, preferences.occasion, preferences.styles, ::back,
                     onHistory = { navController.navigate("scan_history") }, onFavorites = { navController.navigate("shopping_favorites") },
                     onAdd = { item -> outfits.addItem(item); navController.navigate("builder") },
-                    onBuild = ::customize, onSave = { outfits.saveSuggestion(it) { navController.navigate("favorites") } })
+                    onBuild = ::customize,
+                    onSave = { outfits.saveSuggestion(it) { navController.navigate("favorites") } },
+                    onMixAndMatch = { item -> navController.navigate("mix_and_match/${item.id}") })
+            }
+            composable(
+                "mix_and_match/{itemId}",
+                arguments = listOf(navArgument("itemId") { type = NavType.LongType })
+            ) { entry ->
+                val id = entry.arguments?.getLong("itemId") ?: -1L
+                val baseItem = wardrobe.firstOrNull { it.id == id } ?: wardrobe.firstOrNull()
+                if (baseItem != null) {
+                    MixAndMatchScreen(
+                        baseItem = baseItem,
+                        catalog = wardrobe,
+                        weather = situation,
+                        outfitViewModel = outfits,
+                        onBack = ::back,
+                        onSaved = { openTab("favorites") }
+                    )
+                }
             }
             composable("scan_history") { ScanHistoryScreen(scanner, ::back) { navController.popBackStack("scanner", false) } }
             composable("shopping_favorites") { ShoppingFavoritesScreen(scanner, ::back) }
